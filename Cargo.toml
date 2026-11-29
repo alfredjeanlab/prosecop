@@ -1,0 +1,21 @@
+[package]
+name = "prosecop"
+version = "0.1.0"
+edition = "2024"
+description = "Checks identifiers and doc comments against a repository's house style"
+
+[dependencies]
+aho-corasick = "1"
+fancy-regex = "0.14"
+ignore = "0.4"
+memchr = "2"
+regex = "1"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"
