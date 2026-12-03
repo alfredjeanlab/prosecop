@@ -8,17 +8,24 @@ use crate::walk::{self, Options, Root};
 use crate::{Lines, Output};
 
 /// Where a forbidden word is allowed: under the path prefixes in `paths` and inside the compounds in `compounds`.
+///
+/// A word written `=word` in the list is `exact`, which means it is allowed in any name of more than one word, such as
+/// `bytes_shown`.
 #[derive(Default)]
 struct Scope {
     paths: Vec<String>,
     compounds: Vec<Vec<String>>,
+    exact: bool,
     reason: String,
 }
 
 impl Scope {
     /// Whether the word at `index` of the identifier split into `parts` is allowed in the file at `path`.
-    fn allows(&self, path: &str, parts: &[String], index: usize) -> bool {
-        self.paths.iter().any(|p| path.starts_with(p.as_str()))
+    ///
+    /// The `parts` of a file name include the words of its extension, so `stem_len` is the count of the words before it.
+    fn allows(&self, path: &str, parts: &[String], index: usize, stem_len: usize) -> bool {
+        self.exact && stem_len != 1
+            || self.paths.iter().any(|p| path.starts_with(p.as_str()))
             || self.compounds.iter().any(|compound| {
                 let first = index.saturating_sub(compound.len() - 1);
                 (first..=index).any(|start| parts.get(start..start + compound.len()) == Some(compound))
@@ -42,7 +49,8 @@ impl Forbidden {
             let (body, reason) = line.split_once('#').unwrap_or((line, ""));
             let mut tokens = body.split_whitespace();
             let Some(word) = tokens.next() else { continue };
-            let mut scope = Scope { reason: reason.trim().to_string(), ..Scope::default() };
+            let (word, exact) = word.strip_prefix('=').map_or((word, false), |w| (w, true));
+            let mut scope = Scope { exact, reason: reason.trim().to_string(), ..Scope::default() };
             let mut target = None;
             for token in tokens {
                 match token {
@@ -58,7 +66,8 @@ impl Forbidden {
         }
         for word in forbid {
             let reason = "The word is forbidden by --forbid.".to_string();
-            scopes.entry(word.to_lowercase()).or_insert(Scope { reason, ..Scope::default() });
+            let (word, exact) = word.strip_prefix('=').map_or((word.as_str(), false), |w| (w, true));
+            scopes.entry(word.to_lowercase()).or_insert(Scope { exact, reason, ..Scope::default() });
         }
         for entry in allow {
             let compound: Vec<String> = entry.to_lowercase().split('_').map(String::from).collect();
@@ -250,9 +259,15 @@ pub fn run(ruleset: &Ruleset, root: &Root, options: &Options) -> Result<Output, 
                 lowered.push(String::from_utf8_lossy(w).to_lowercase());
                 false
             });
+            let stem = name.split('.').next().unwrap_or(name);
+            let mut stem_len = 0;
+            words(stem.as_bytes(), |_| {
+                stem_len += 1;
+                false
+            });
             for (index, word) in lowered.iter().enumerate() {
                 if let Some(scope) = forbidden.scopes.get(word)
-                    && !scope.allows(path, &lowered, index)
+                    && !scope.allows(path, &lowered, index, stem_len)
                 {
                     out.stdout += &format!("{path}:{line}: {word} in {name}\n");
                     found.insert(word.as_str().to_owned());

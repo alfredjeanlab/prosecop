@@ -7,7 +7,7 @@ use crate::walk::{Options, Root};
 use crate::{Output, code};
 
 const WORDS: &str = "kept  # a vague participle\nheld except lib/vendored/  # a vague participle\n\
-                     made allow made_up  # a vague participle\n";
+                     made allow made_up  # a vague participle\n=least  # a vague bound\n";
 
 /// A ruleset of only [`WORDS`].
 fn ruleset() -> Ruleset {
@@ -109,6 +109,14 @@ fn code_finds_forbidden_words_in_identifiers_and_file_names() {
 fn code_allows_a_word_under_its_paths_and_in_its_compounds() {
     assert!(code("lib/vendored/x.rs", "fn held() {}\n").is_empty());
     assert_eq!(code("desk/x.py", "made_up = 1\nmade = 2\n"), ["desk/x.py:2: made in made"]);
+}
+
+#[test]
+fn code_finds_an_exact_word_only_as_a_whole_name() {
+    let rust = "fn least() {}\nfn least_squares() {}\nconst LEAST: u8 = 1;\nfn atLeast() {}\n";
+    assert_eq!(code("desk/x.rs", rust), ["desk/x.rs:1: least in least", "desk/x.rs:3: least in LEAST"]);
+    assert_eq!(code("desk/least.rs", "fn f() {}\n"), ["desk/least.rs:1: least in least.rs"]);
+    assert!(code("desk/least_squares.rs", "fn f() {}\n").is_empty());
 }
 
 #[test]
@@ -296,9 +304,11 @@ fn code_reports_a_path_outside_the_root_as_it_was_named() {
 
 #[test]
 fn code_takes_more_forbidden_words_and_allowed_words_or_compounds() {
-    let tree = Tree::new(&[("desk/a.rs", "fn kept_near() {}\nfn made_least() {}\nfn held_kib() {}\n")]);
-    let out = tree.code(&["--forbid", "near,least", "--allow=kept,least", "--allow", "held_kib"]);
-    assert_eq!(out.stdout, "desk/a.rs:1: near in kept_near\ndesk/a.rs:2: made in made_least\n");
+    let text = "fn kept_near() {}\nfn made_least() {}\nfn held_kib() {}\nfn owed() {}\nfn owed_total() {}\n";
+    let tree = Tree::new(&[("desk/a.rs", text)]);
+    let out = tree.code(&["--forbid", "near,least,=owed", "--allow=kept,least", "--allow", "held_kib"]);
+    let expected = "desk/a.rs:1: near in kept_near\ndesk/a.rs:2: made in made_least\ndesk/a.rs:4: owed in owed\n";
+    assert_eq!(out.stdout, expected);
     assert!(out.stderr.contains("near: The word is forbidden by --forbid."));
 }
 

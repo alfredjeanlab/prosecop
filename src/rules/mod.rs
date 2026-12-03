@@ -38,6 +38,9 @@ impl Kind {
 pub struct Ruleset {
     pub name: String,
     /// One forbidden word per line, then `except PATH ...` or `allow COMPOUND ...`, then `# reason`.
+    ///
+    /// A word written `=least` is forbidden only as a whole name, such as `least`, and not in a compound such as
+    /// `least_squares`.
     pub identifiers: Option<String>,
     /// The rules found by pattern in docs, in the format that `claude@5/docs.txt` describes.
     pub docs: Option<String>,
