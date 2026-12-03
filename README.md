@@ -15,7 +15,10 @@ Prosecop is fast enough to run on every agent edit (or in a commit hook).
 
 ## Install
 
-    cargo install --path .
+```
+brew install alfredjeanlab/tap/prosecop
+cargo install prosecop
+```
 
 ## Usage
 
