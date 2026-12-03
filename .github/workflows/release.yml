@@ -1,0 +1,101 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTC_WRAPPER: ""
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            runner: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+          - name: linux-aarch64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+          - name: macos-x86_64
+            runner: macos-latest
+            target: x86_64-apple-darwin
+          - name: macos-aarch64
+            runner: macos-latest
+            target: aarch64-apple-darwin
+          - name: windows-x86_64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install musl tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Check that the tag matches the crate version
+        run: |
+          version=$(cargo pkgid -p prosecop | sed 's/.*[#@]//')
+          test "v$version" = "$GITHUB_REF_NAME"
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Package
+        if: runner.os != 'Windows'
+        run: |
+          tar czf prosecop-${{ matrix.name }}.tar.gz -C target/${{ matrix.target }}/release prosecop
+          shasum -a 256 prosecop-${{ matrix.name }}.tar.gz > prosecop-${{ matrix.name }}.tar.gz.sha256
+      # The checksum is written as shasum writes it elsewhere, because sha256sum on Windows marks the file as binary.
+      - name: Package for Windows
+        if: runner.os == 'Windows'
+        run: |
+          archive=prosecop-${{ matrix.name }}.zip
+          (cd target/${{ matrix.target }}/release && 7z a -tzip "$OLDPWD/$archive" prosecop.exe)
+          echo "$(sha256sum < "$archive" | cut -d' ' -f1)  $archive" > "$archive.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: prosecop-${{ matrix.name }}
+          path: prosecop-${{ matrix.name }}.*
+
+  release:
+    name: GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: prosecop ${{ github.ref_name }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: dist/*
+
+  publish:
+    name: crates.io
+    needs: build
+    # A private repository is not published, because its crate would link to a page that nobody can open.
+    if: ${{ !cancelled() && !failure() && !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check that the tag matches the crate version
+        run: |
+          version=$(cargo pkgid -p prosecop | sed 's/.*[#@]//')
+          test "v$version" = "$GITHUB_REF_NAME"
+      - run: cargo publish --locked -p prosecop
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
