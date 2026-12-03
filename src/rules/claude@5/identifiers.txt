@@ -1,60 +1,58 @@
-lay  # The verb may mean to place, to arrange or to write, so the identifier should name the result, such as a layout, an offset or a size.
-laid  # The verb may mean to place, to arrange or to write, so the identifier should name the result, such as a layout, an offset or a size.
-lays  # The verb may mean to place, to arrange or to write, so the identifier should name the result, such as a layout, an offset or a size.
-beside  # The word gives only a position next to another thing, so the identifier should name what the thing is or does.
+lay          # The verb may mean to place, to arrange or to write, so the identifier should name the result, such as a layout, an offset or a size.
+laid         # The verb may mean to place, to arrange or to write, so the identifier should name the result, such as a layout, an offset or a size.
+lays         # The verb may mean to place, to arrange or to write, so the identifier should name the result, such as a layout, an offset or a size.
+beside       # The word gives only a position next to another thing, so the identifier should name what the thing is or does.
 made allow made_up  # The verb may mean to build, to allocate, to compute or to cause, so the identifier should name the result or the operation itself.
-makes  # The verb may mean to build, to allocate, to compute or to cause, so the identifier should name the result or the operation itself.
-making  # The verb may mean to build, to allocate, to compute or to cause, so the identifier should name the result or the operation itself.
-spelled  # The word may refer to the text of a value, its syntax or its name, so the identifier should name which of these it is, such as a repr or a text.
-spells  # The word may refer to the text of a value, its syntax or its name, so the identifier should name which of these it is, such as a repr or a text.
-spelling  # The word may refer to the text of a value, its syntax or its name, so the identifier should name which of these it is, such as a repr or a text.
-handed  # The word says only that a value passes from one owner to another, so the identifier should name the value or the owner that receives it.
-listed  # The word says only that a thing appears in some list, so the identifier should name the list or why the thing belongs to it.
+makes        # The verb may mean to build, to allocate, to compute or to cause, so the identifier should name the result or the operation itself.
+making       # The verb may mean to build, to allocate, to compute or to cause, so the identifier should name the result or the operation itself.
+spelled      # The word may refer to the text of a value, its syntax or its name, so the identifier should name which of these it is, such as a repr or a text.
+spells       # The word may refer to the text of a value, its syntax or its name, so the identifier should name which of these it is, such as a repr or a text.
+spelling     # The word may refer to the text of a value, its syntax or its name, so the identifier should name which of these it is, such as a repr or a text.
+handed       # The word says only that a value passes from one owner to another, so the identifier should name the value or the owner that receives it.
+listed       # The word says only that a thing appears in some list, so the identifier should name the list or why the thing belongs to it.
 held allow held_kib held_bytes  # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
-hold  # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
-holds  # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
-holding  # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
-holder  # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
-holders  # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
-asked  # The word may refer to a request, a query or a question put to a person, so the identifier should name the request, the query or its subject.
-asker  # The word may refer to a request, a query or a question put to a person, so the identifier should name the request, the query or its subject.
-askers  # The word may refer to a request, a query or a question put to a person, so the identifier should name the request, the query or its subject.
-answerer  # The word may refer to a reply, a result or the one who replies, so the identifier should name the reply, the result or the service that returns it.
-answerers  # The word may refer to a reply, a result or the one who replies, so the identifier should name the reply, the result or the service that returns it.
-answered  # The word may refer to a reply or a result, so the identifier should name the reply, the result or the service that returns it.
-unasked  # The word may refer to a request, a query or a question put to a person, so the identifier should name the request, the query or its subject.
-unanswered  # The word may refer to a reply or a result, so the identifier should name the reply, the result or the service that returns it.
-questioner  # The word may refer to a request, a query, a doubt or the one who asks, so the identifier should name the request, the query or its subject.
+hold         # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
+holds        # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
+holding      # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
+holder       # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
+holders      # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
+asked        # The word may refer to a request, a query or a question put to a person, so the identifier should name the request, the query or its subject.
+asker        # The word may refer to a request, a query or a question put to a person, so the identifier should name the request, the query or its subject.
+askers       # The word may refer to a request, a query or a question put to a person, so the identifier should name the request, the query or its subject.
+answerer     # The word may refer to a reply, a result or the one who replies, so the identifier should name the reply, the result or the service that returns it.
+answerers    # The word may refer to a reply, a result or the one who replies, so the identifier should name the reply, the result or the service that returns it.
+answered     # The word may refer to a reply or a result, so the identifier should name the reply, the result or the service that returns it.
+unasked      # The word may refer to a request, a query or a question put to a person, so the identifier should name the request, the query or its subject.
+unanswered   # The word may refer to a reply or a result, so the identifier should name the reply, the result or the service that returns it.
+questioner   # The word may refer to a request, a query, a doubt or the one who asks, so the identifier should name the request, the query or its subject.
 questioners  # The word may refer to a request, a query, a doubt or the one who asks, so the identifier should name the request, the query or its subject.
-questioned  # The word may refer to a request, a query or a doubt, so the identifier should name the request, the query or its subject.
-unquestioned  # The word may refer to a request, a query or a doubt, so the identifier should name the request, the query or its subject.
-inquiry  # The word may refer to a request, a query or an investigation, so the identifier should name the request or the query.
-inquiries  # The word may refer to a request, a query or an investigation, so the identifier should name the request or the query.
-given  # The word may mean passed, supplied, assumed or known, so the identifier should name the value passed or supplied, such as the arguments or the options.
-ungiven  # The word may mean passed, supplied, assumed or known, so the identifier should name the value passed or supplied, such as the arguments or the options.
-spelt  # The word is the British past tense of spell, which may refer to the text of a value, its syntax or its name, so the identifier should name which of these it is.
-took  # The verb may mean to receive, to accept, to consume or to spend, so the identifier should name what was received, accepted or consumed.
-went  # The verb may mean to proceed, to fail or to pass through, so the identifier should name the outcome or the position reached.
-got  # The verb may mean to fetch, to receive, to compute or to become, so the identifier should name the value obtained or the operation.
-heard  # The verb may mean to receive, to observe or to be notified, so the identifier should name the event or the message that arrived.
-=owed  # The word may mean a debt, a pending amount or a duty, so the identifier should name the amount still due or the party that is due it.
-counted  # The word may mean tallied, reference-counted or considered, so the identifier should name the thing counted, such as a tally, a count or a reference count.
-kept  # The verb may mean to retain, to own, to preserve or to not discard, so the identifier should name the retained value and why it is retained, such as a memo, a cache or a backup.
-=shown  # The word may mean displayed, revealed or allowed to be seen, so the identifier should name the displayed value, such as a label, a text or a display name.
+=inquiry     # The word may refer to a request, a query or an investigation, so the identifier should name the request or the query.
+given        # The word may mean passed, supplied, assumed or known, so the identifier should name the value passed or supplied, such as the arguments or the options.
+ungiven      # The word may mean passed, supplied, assumed or known, so the identifier should name the value passed or supplied, such as the arguments or the options.
+spelt        # The word is the British past tense of spell, which may refer to the text of a value, its syntax or its name, so the identifier should name which of these it is.
+took         # The verb may mean to receive, to accept, to consume or to spend, so the identifier should name what was received, accepted or consumed.
+went         # The verb may mean to proceed, to fail or to pass through, so the identifier should name the outcome or the position reached.
+got          # The verb may mean to fetch, to receive, to compute or to become, so the identifier should name the value obtained or the operation.
+heard        # The verb may mean to receive, to observe or to be notified, so the identifier should name the event or the message that arrived.
+=owed        # The word may mean a debt, a pending amount or a duty, so the identifier should name the amount still due or the party that is due it.
+counted      # The word may mean tallied, reference-counted or considered, so the identifier should name the thing counted, such as a tally, a count or a reference count.
+kept         # The verb may mean to retain, to own, to preserve or to not discard, so the identifier should name the retained value and why it is retained, such as a memo, a cache or a backup.
+=shown       # The word may mean displayed, revealed or allowed to be seen, so the identifier should name the displayed value, such as a label, a text or a display name.
 named allow named_user named_users named_temp_file named_temporary_file user_named_funcs  # The word may mean called, labeled, resolved or registered by a name, so the identifier should name what the name is for or what the value is, such as a name, an id or a resolved name.
-say  # The verb may mean to word, to display, to report or to send a text, so the identifier should name that text, such as a message, a label, an error or a response.
-says  # The verb may mean to word, to display, to report or to send a text, so the identifier should name that text, such as a message, a label, an error or a response.
-said  # The verb may mean to word, to display, to report or to send a text, so the identifier should name that text, such as a message, a label, an error or a response.
-told  # The verb may mean to notify, to respond, to report or to send, so the identifier should name the message sent or its receiver, such as a response, a notice or a listener.
-tells  # The verb may mean to notify, to respond, to report or to send, so the identifier should name the message sent or its receiver, such as a response, a notice or a listener.
-=least  # The word may mean a minimum, a lower bound or the smallest of several, so the identifier should name which of these it is, such as a min, a floor or a lower bound.
-=most  # The word may mean a maximum, an upper bound or the largest of several, so the identifier should name which of these it is, such as a max, a ceiling or an upper bound.
-=alone  # The word may mean single, isolated, unchanged or without the rest, so the identifier should name which of these it is, such as single, only, bare or standalone.
-=near  # The word may mean close in distance, in time or in value, so the identifier should name the measure and its limit, such as a distance, a tolerance or a threshold.
-wants  # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
-want  # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
-wanted  # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
-wanting  # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
-follow  # The verb may mean to come after, to track, to obey, to subscribe or to resolve a link, so the identifier should name which of these it is, such as next, watch, comply, subscribe or resolve.
-piece  # The word may mean a chunk, a part, a stage, a share or a term, so the identifier should name what the part is, such as a chunk, a row, a stage or a term.
-pieces  # The word may mean chunks, parts, stages, shares or terms, so the identifier should name what the parts are, such as chunks, rows, stages or terms.
+say          # The verb may mean to word, to display, to report or to send a text, so the identifier should name that text, such as a message, a label, an error or a response.
+says         # The verb may mean to word, to display, to report or to send a text, so the identifier should name that text, such as a message, a label, an error or a response.
+said         # The verb may mean to word, to display, to report or to send a text, so the identifier should name that text, such as a message, a label, an error or a response.
+told         # The verb may mean to notify, to respond, to report or to send, so the identifier should name the message sent or its receiver, such as a response, a notice or a listener.
+tells        # The verb may mean to notify, to respond, to report or to send, so the identifier should name the message sent or its receiver, such as a response, a notice or a listener.
+=least       # The word may mean a minimum, a lower bound or the smallest of several, so the identifier should name which of these it is, such as a min, a floor or a lower bound.
+=most        # The word may mean a maximum, an upper bound or the largest of several, so the identifier should name which of these it is, such as a max, a ceiling or an upper bound.
+=alone       # The word may mean single, isolated, unchanged or without the rest, so the identifier should name which of these it is, such as single, only, bare or standalone.
+=near        # The word may mean close in distance, in time or in value, so the identifier should name the measure and its limit, such as a distance, a tolerance or a threshold.
+=wants       # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
+want         # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
+wanted       # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
+wanting      # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
+=follow      # The verb may mean to come after, to track, to obey, to subscribe or to resolve a link, so the identifier should name which of these it is, such as next, watch, comply, subscribe or resolve.
+=follows     # The verb may mean to come after, to track, to obey, to subscribe or to resolve a link, so the identifier should name which of these it is, such as next, watch, comply, subscribe or resolve.
+=piece       # The word may mean a chunk, a part, a stage, a share or a term, so the identifier should name what the part is, such as a chunk, a row, a stage or a term.
+=pieces      # The word may mean chunks, parts, stages, shares or terms, so the identifier should name what the parts are, such as chunks, rows, stages or terms.
