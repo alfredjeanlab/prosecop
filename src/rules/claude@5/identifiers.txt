@@ -54,3 +54,5 @@ want  # The word may mean an expected value, a request, a dependency, a selectio
 wanted  # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
 wanting  # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
 follow  # The verb may mean to come after, to track, to obey, to subscribe or to resolve a link, so the identifier should name which of these it is, such as next, watch, comply, subscribe or resolve.
+piece  # The word may mean a chunk, a part, a stage, a share or a term, so the identifier should name what the part is, such as a chunk, a row, a stage or a term.
+pieces  # The word may mean chunks, parts, stages, shares or terms, so the identifier should name what the parts are, such as chunks, rows, stages or terms.
