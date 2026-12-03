@@ -289,7 +289,7 @@ fn code_reports_a_path_outside_the_root_as_it_was_named() {
     let b = tree.0.join("b");
     assert_eq!(tree.code_in(&b, &["../a"]).stdout, "../a/kept.rs:1: kept in kept.rs\n");
     let a = tree.0.join("a");
-    let absolute = format!("{}/kept.rs:1: kept in kept.rs\n", a.display());
+    let absolute = format!("{}/kept.rs:1: kept in kept.rs\n", a.display()).replace('\\', "/");
     assert_eq!(tree.code_in(&b, &[a.to_str().unwrap()]).stdout, absolute);
     assert_eq!(tree.code_in(&b, &[a.join("kept.rs").to_str().unwrap()]).stdout, absolute);
 }

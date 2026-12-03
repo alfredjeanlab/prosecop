@@ -166,7 +166,7 @@ impl Root {
 
 /// The text of `path` without its `.` parts, so that `./a/b` and `a/b` are reported as the same file.
 ///
-/// The separator is always `/`, because the rules split paths on `/` and a glob reads `\\` as an escape.
+/// The separator is always `/`, because the rules split paths on `/` and a glob reads `\` as an escape.
 fn display(path: &Path) -> String {
     let parts: PathBuf = path.components().filter(|c| *c != Component::CurDir).collect();
     match parts.as_os_str().is_empty() {
