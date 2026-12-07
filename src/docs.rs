@@ -16,9 +16,15 @@ use crate::{Lines, Output, py_space};
 const SENTENCE_WORDS: usize = 30;
 const SUMMARY_WORDS: usize = 25;
 
-/// The most words of a last line of a paragraph that is too short, which also has at most [`TAIL_CHARS`] characters.
+/// The most words of a last line of a paragraph that is too short, which also has at most [`tail_chars`] characters.
 const TAIL_WORDS: usize = 3;
-const TAIL_CHARS: usize = 10;
+
+/// The most characters of a last line of a paragraph that is too short, whose other lines are at most `widest` long.
+///
+/// A tail is one eighth of the width that the paragraph wraps at, such as 10 for 80 columns and 15 for 120.
+fn tail_chars(widest: usize) -> usize {
+    (widest / 8).max(10)
+}
 
 fn strip(s: &str) -> &str {
     s.trim_matches(py_space)
@@ -120,7 +126,7 @@ fn head(s: &str) -> String {
 
 /// Adds to `found` each break between `lines` of a wrapped paragraph that a reader trips over.
 ///
-/// - A last line is too short where it has at most [`TAIL_WORDS`] words and [`TAIL_CHARS`] characters and goes on
+/// - A last line is too short where it has at most [`TAIL_WORDS`] words and [`tail_chars`] characters and goes on
 ///   with the sentence of the line before it.
 /// - A line that ends with a comma and a conjunction parts the conjunction from the clause that it starts.
 ///
@@ -140,7 +146,7 @@ fn wrapping(lines: &[(usize, &str)], found: &mut Vec<Found>) {
     let [.., (_, previous), (n, last)] = lines else { return };
     let words = last.split(py_space).filter(|w| !w.is_empty()).count();
     if words <= TAIL_WORDS
-        && last.chars().count() <= TAIL_CHARS
+        && last.chars().count() <= tail_chars(lines.iter().map(|line| line.1.chars().count()).max().unwrap_or(0))
         && wrapped(last)
         && wrapped(previous)
         && !previous.ends_with(['.', '!', '?', ':'])

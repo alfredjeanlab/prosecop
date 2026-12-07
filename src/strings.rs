@@ -2,8 +2,8 @@
 //!
 //! A string literal differs from a doc in ways that decide the literals checked and the rules:
 //!
-//! - Most literals are code, a key or a list of words rather than prose, so only a literal shaped like a sentence
-//!   is checked.
+//! - Most literals are code, a key or a list of words rather than prose, so only a literal that reads as a sentence
+//!   or a clause of one is checked.
 //! - A message is often built from fragments, so a literal may start in lower case, mid-sentence or after a comma.
 //! - A placeholder or a span of code stands for a word or a clause, and is matched as one word.
 //! - A message is terse by design, so a colon before a detail and a missing full stop are both sound.
@@ -86,8 +86,8 @@ fn statement(text: &str, start: usize, end: usize) -> bool {
     !previous.ends_with(['(', '[', '{', ',', '\\', '"', '\'', '+', '=', '%'])
 }
 
-/// The broken rules of each literal of the file at `path` that is shaped like a sentence, outside tests and
-/// docstrings.
+/// The broken rules of each literal of the file at `path` that is shaped like a sentence, outside tests and the
+/// docstrings of Python.
 fn check(rules: &'static Rules, path: &str, text: &str) -> Vec<Found> {
     let Some(lang) = Lang::of_name(path.rsplit('/').next().unwrap_or(path)).filter(|&lang| reads(lang)) else {
         return Vec::new();

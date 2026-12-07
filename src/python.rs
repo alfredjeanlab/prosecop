@@ -1,5 +1,4 @@
-//! A scanner of Python's statements, which finds each docstring where `ast` finds it, without parsing
-//! expressions.
+//! A scanner of Python's statements, which finds each docstring where `ast` finds it without parsing expressions.
 
 use std::borrow::Cow;
 

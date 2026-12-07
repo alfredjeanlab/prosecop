@@ -329,6 +329,10 @@ fn docs_finds_a_short_last_line_and_a_conjunction_that_ends_a_line_of_a_wrapped_
         docs("Cargo.toml", "# It reads the file, so\n# it writes it.\na = 1\n"),
         ["1: reject: trailing conjunction"]
     );
+    let narrow = format!("{}\na short tail.\n", "It reads the file and then ".repeat(3));
+    assert!(docs("x.md", &narrow).is_empty());
+    let wide = format!("{}\na short tail.\n", "It reads the file and then ".repeat(4));
+    assert_eq!(docs("x.md", &wide), ["2: reject: short tail"]);
 }
 
 #[test]
