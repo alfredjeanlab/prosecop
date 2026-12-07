@@ -16,7 +16,6 @@ use crate::docs::{self, DocRules, Found};
 use crate::lex::{self, Lang, Token};
 use crate::python::docstrings;
 use crate::rules::Ruleset;
-use crate::walk::{self, Options, Root};
 use crate::{Lines, Output};
 
 /// Lowercase words, one of which a sentence or a clause of English nearly always has and a list of names does not.
@@ -141,36 +140,45 @@ fn check(rules: &'static DocRules, path: &str, text: &str) -> Vec<Found> {
     found
 }
 
-/// Checks the string literals of the files that `options` pick against the `strings.txt` of `ruleset`.
-///
-/// It then prints the advice of each rule found and the strings advice of `ruleset`.
-pub fn run(ruleset: &Ruleset, root: &Root, options: &Options) -> Result<Output, String> {
-    let rules = DocRules::parse(ruleset.strings.as_deref().unwrap_or_default(), "strings.txt")?;
-    let results = root.walk(options, |path, buffer| {
-        let read = Lang::of_name(path.rsplit('/').next().unwrap_or(path)).is_some_and(reads);
-        let found = if read {
-            check(rules, path, &walk::read(&root.path, path, buffer).unwrap_or_default())
-        } else {
-            Vec::new()
-        };
-        let lines: String =
-            found.iter().map(|(line, rule, hit, _)| format!("{path}:{line}: reject: {rule}: {hit}\n")).collect();
-        let names: BTreeSet<&'static str> = found.iter().map(|f| f.1).collect();
-        (lines, names)
-    })?;
-    let mut out = Output::default();
-    let mut names = BTreeSet::new();
-    for (_, (lines, found)) in results {
-        out.stdout.push_str(&lines);
-        names.extend(found);
+/// The check of string literals against the rules of a ruleset's `strings.txt`.
+pub struct Check {
+    rules: &'static DocRules,
+    name: String,
+    advice: String,
+}
+
+/// The lines that report each broken rule of a file, and the names of those rules.
+pub type FileReport = (String, BTreeSet<&'static str>);
+
+impl Check {
+    pub fn new(ruleset: &Ruleset) -> Result<Check, String> {
+        let rules = DocRules::parse(ruleset.strings.as_deref().unwrap_or_default(), "strings.txt")?;
+        Ok(Check { rules, name: ruleset.name.clone(), advice: ruleset.strings_advice.clone() })
     }
-    if !names.is_empty() {
-        out.stderr += &format!("Strings of {} found:\n", ruleset.name);
-        for name in &names {
-            out.stderr += &format!("  {name}: {}\n", rules.advice(name));
+
+    /// The report of the file at `path` with `text`.
+    pub fn file(&self, path: &str, text: &str) -> FileReport {
+        let found = check(self.rules, path, text);
+        let lines = found.iter().map(|(line, rule, hit, _)| format!("{path}:{line}: reject: {rule}: {hit}\n"));
+        (lines.collect(), found.iter().map(|f| f.1).collect())
+    }
+
+    /// The report of every file, in order of path, then the advice of each rule found and the strings advice.
+    pub fn finish<'a>(&self, reports: impl Iterator<Item = &'a FileReport>) -> Output {
+        let mut out = Output::default();
+        let mut names = BTreeSet::new();
+        for (lines, found) in reports {
+            out.stdout.push_str(lines);
+            names.extend(found.iter().copied());
         }
-        out.stderr += &format!("\n{}", ruleset.strings_advice);
+        if !names.is_empty() {
+            out.stderr += &format!("Strings of {} found:\n", self.name);
+            for name in &names {
+                out.stderr += &format!("  {name}: {}\n", self.rules.advice(name));
+            }
+            out.stderr += &format!("\n{}", self.advice);
+        }
+        out.failed = !names.is_empty();
+        out
     }
-    out.failed = !names.is_empty();
-    Ok(out)
 }

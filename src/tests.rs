@@ -2,9 +2,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::rules::{self, Ruleset};
+use crate::Output;
+use crate::rules::{self, Kind, Ruleset};
 use crate::walk::{Options, Root};
-use crate::{Output, code};
 
 const WORDS: &str = "kept  # a vague participle\nheld except lib/vendored/  # a vague participle\n\
                      made allow made_up  # a vague participle\n=least  # a vague bound\n";
@@ -65,7 +65,8 @@ impl Tree {
     /// What the check of identifiers reports with [`ruleset`] for `args`, run from the directory `dir`.
     fn code_in(&self, dir: &std::path::Path, args: &[&str]) -> Output {
         let options = Options::parse(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>()).unwrap();
-        code::run(&ruleset(), &Root::at(dir.to_path_buf()), &options).unwrap()
+        let kinds = [(Kind::Identifiers, options.suffixes.clone())];
+        crate::check(&ruleset(), &kinds, &Root::at(dir.to_path_buf()), &options).unwrap()
     }
 }
 

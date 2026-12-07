@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::lex::{self, Lang, Token};
 use crate::rules::Ruleset;
-use crate::walk::{self, Options, Root};
+use crate::walk::Options;
 use crate::{Lines, Output};
 
 /// Where a forbidden word is allowed: under the path prefixes in `paths` and inside the compounds in `compounds`.
@@ -142,7 +142,7 @@ type Ident = (usize, String, Option<Vec<String>>);
 
 /// What one file contributes to the report.
 #[derive(Default)]
-struct Scan {
+pub struct Scan {
     lexed: bool,
     idents: Vec<Ident>,
     macros: Vec<String>,
@@ -230,57 +230,75 @@ pub fn reads(lang: Lang) -> bool {
     matches!(lang, Lang::Rust | Lang::Python | Lang::Script | Lang::C)
 }
 
-/// Checks the identifiers and the file names of the files that `options` pick against the word list of `ruleset`.
-pub fn run(ruleset: &Ruleset, root: &Root, options: &Options) -> Result<Output, String> {
-    let list = ruleset.identifiers.as_deref().unwrap_or_default();
-    let forbidden = Forbidden::parse(list, &options.forbid, &options.allow);
-    let scans = root.walk(options, |path, buffer| {
-        let name = path.rsplit('/').next().unwrap_or(path);
-        if Lang::of_name(name).map_or(name.contains('.'), |lang| !reads(lang)) {
-            return Scan::default();
-        }
-        walk::read(&root.path, path, buffer).map_or_else(Scan::default, |t| scan(path, &t, &forbidden))
-    })?;
-    let macros: HashSet<&str> = scans.iter().flat_map(|(_, s)| &s.macros).map(String::as_str).collect();
-    let mut out = Output::default();
-    let mut found = BTreeSet::new();
-    for (path, scan) in &scans {
-        let mut parts: Vec<&str> = path.split('/').collect();
-        if !scan.lexed {
-            parts.pop();
-        }
-        let idents = scan.idents.iter().filter(|(_, _, invoked)| {
-            !invoked.as_ref().is_some_and(|names| names.iter().any(|m| macros.contains(m.as_str())))
-        });
-        let names = parts.into_iter().map(|p| (1, p)).chain(idents.map(|(l, n, _)| (*l, n.as_str())));
-        for (line, name) in names {
-            let mut lowered = Vec::new();
-            words(name.as_bytes(), |w| {
-                lowered.push(String::from_utf8_lossy(w).to_lowercase());
-                false
+/// The check of identifiers and file names against the word list of a ruleset.
+pub struct Check {
+    name: String,
+    advice: String,
+    forbidden: Forbidden,
+}
+
+impl Check {
+    /// The check of the word list of `ruleset`, with the words of `--forbid` and `--allow` of `options`.
+    pub fn new(ruleset: &Ruleset, options: &Options) -> Check {
+        let list = ruleset.identifiers.as_deref().unwrap_or_default();
+        let forbidden = Forbidden::parse(list, &options.forbid, &options.allow);
+        Check { name: ruleset.name.clone(), advice: ruleset.identifiers_advice.clone(), forbidden }
+    }
+
+    /// Whether a file named `name` is read, which is where the lexer reads its language or it may have a shebang.
+    pub fn opens(name: &str) -> bool {
+        Lang::of_name(name).map_or(!name.contains('.'), reads)
+    }
+
+    /// What the file at `path` contributes, where `text` is its text if [`Check::opens`] it.
+    pub fn file(&self, path: &str, text: Option<&str>) -> Scan {
+        text.map_or_else(Scan::default, |text| scan(path, text, &self.forbidden))
+    }
+
+    /// The report of the scans of every file, by path.
+    pub fn finish(&self, scans: &[(&str, &Scan)]) -> Output {
+        let forbidden = &self.forbidden;
+        let macros: HashSet<&str> = scans.iter().flat_map(|(_, s)| &s.macros).map(String::as_str).collect();
+        let mut out = Output::default();
+        let mut found = BTreeSet::new();
+        for &(path, scan) in scans {
+            let mut parts: Vec<&str> = path.split('/').collect();
+            if !scan.lexed {
+                parts.pop();
+            }
+            let idents = scan.idents.iter().filter(|(_, _, invoked)| {
+                !invoked.as_ref().is_some_and(|names| names.iter().any(|m| macros.contains(m.as_str())))
             });
-            let stem = name.split('.').next().unwrap_or(name);
-            let mut stem_len = 0;
-            words(stem.as_bytes(), |_| {
-                stem_len += 1;
-                false
-            });
-            for (index, word) in lowered.iter().enumerate() {
-                if let Some(scope) = forbidden.scopes.get(word)
-                    && !scope.allows(path, &lowered, index, stem_len)
-                {
-                    out.stdout += &format!("{path}:{line}: {word} in {name}\n");
-                    found.insert(word.as_str().to_owned());
+            let names = parts.into_iter().map(|p| (1, p)).chain(idents.map(|(l, n, _)| (*l, n.as_str())));
+            for (line, name) in names {
+                let mut lowered = Vec::new();
+                words(name.as_bytes(), |w| {
+                    lowered.push(String::from_utf8_lossy(w).to_lowercase());
+                    false
+                });
+                let stem = name.split('.').next().unwrap_or(name);
+                let mut stem_len = 0;
+                words(stem.as_bytes(), |_| {
+                    stem_len += 1;
+                    false
+                });
+                for (index, word) in lowered.iter().enumerate() {
+                    if let Some(scope) = forbidden.scopes.get(word)
+                        && !scope.allows(path, &lowered, index, stem_len)
+                    {
+                        out.stdout += &format!("{path}:{line}: {word} in {name}\n");
+                        found.insert(word.as_str().to_owned());
+                    }
                 }
             }
         }
+        if !found.is_empty() {
+            out.stderr += &reasons(&format!("Forbidden words of {} found:", self.name), &found, |word| {
+                &self.forbidden.scopes[word].reason
+            });
+            out.stderr += &format!("\n{}", self.advice);
+        }
+        out.failed = !out.stdout.is_empty();
+        out
     }
-    if !found.is_empty() {
-        out.stderr += &reasons(&format!("Forbidden words of {} found:", ruleset.name), &found, |word| {
-            &forbidden.scopes[word].reason
-        });
-        out.stderr += &format!("\n{}", ruleset.identifiers_advice);
-    }
-    out.failed = !out.stdout.is_empty();
-    Ok(out)
 }

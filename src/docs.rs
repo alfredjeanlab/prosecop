@@ -15,7 +15,6 @@ use regex::Regex;
 use crate::lex::Lang;
 use crate::python::docstrings;
 use crate::rules::Ruleset;
-use crate::walk::{self, Options, Root};
 use crate::{Lines, Output, py_space};
 
 const SENTENCE_WORDS: usize = 30;
@@ -550,20 +549,28 @@ pub fn reads(lang: Lang) -> bool {
     matches!(lang, Lang::Rust | Lang::Python | Lang::Prose | Lang::Make | Lang::Docker | Lang::Toml)
 }
 
-/// Checks the docs of the files that `options` pick against the rules of `ruleset`.
-pub fn run(ruleset: &Ruleset, root: &Root, options: &Options) -> Result<Output, String> {
-    let rules = DocRules::parse(ruleset.docs.as_deref().unwrap_or_default(), "docs.txt")?;
-    let results = root.walk(options, |path, buffer| {
-        // Only a file of a language that this check reads is opened.
-        match Lang::of_name(path.rsplit('/').next().unwrap_or(path)).is_some_and(reads) {
-            true => check(rules, path, &walk::read(&root.path, path, buffer).unwrap_or_default()),
-            false => (String::new(), false),
-        }
-    })?;
-    let mut out = Output::default();
-    for (_, (lines, rejects)) in results {
-        out.stdout.push_str(&lines);
-        out.failed |= rejects;
+/// The check of docs against the rules of a ruleset's `docs.txt`.
+pub struct Check {
+    rules: &'static DocRules,
+}
+
+impl Check {
+    pub fn new(ruleset: &Ruleset) -> Result<Check, String> {
+        Ok(Check { rules: DocRules::parse(ruleset.docs.as_deref().unwrap_or_default(), "docs.txt")? })
     }
-    Ok(out)
+
+    /// The lines that report each broken rule of the file at `path` with `text`, and whether one of them rejects it.
+    pub fn file(&self, path: &str, text: &str) -> (String, bool) {
+        check(self.rules, path, text)
+    }
+
+    /// The report of the results of every file, in order of path.
+    pub fn finish<'a>(&self, results: impl Iterator<Item = &'a (String, bool)>) -> Output {
+        let mut out = Output::default();
+        for (lines, rejects) in results {
+            out.stdout.push_str(lines);
+            out.failed |= rejects;
+        }
+        out
+    }
 }

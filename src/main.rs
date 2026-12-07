@@ -96,14 +96,58 @@ pub fn run(root: &walk::Root, args: &[String]) -> Result<Output, String> {
             return Err(format!("--ext {suffix}: {first} cannot read {suffix} files"));
         }
     }
+    let kinds: Vec<(Kind, Option<Vec<String>>)> =
+        kinds.into_iter().filter_map(|kind| Some((kind, options.reading(reads(kind))?.suffixes))).collect();
+    check(&ruleset, &kinds, root, &options)
+}
+
+/// Checks the files that `options` pick for each of `kinds`, which pairs a kind with the suffixes that it reads.
+///
+/// Each file is walked and read once for every kind, and the reports follow the order of `kinds`.
+pub fn check(
+    ruleset: &rules::Ruleset,
+    kinds: &[(Kind, Option<Vec<String>>)],
+    root: &walk::Root,
+    options: &walk::Options,
+) -> Result<Output, String> {
+    let suffixes = |kind| kinds.iter().find(|k| k.0 == kind).map(|k| &k.1);
+    let identifiers = suffixes(Kind::Identifiers).map(|s| (code::Check::new(ruleset, options), s));
+    let docs = suffixes(Kind::Docs).map(|s| docs::Check::new(ruleset).map(|c| (c, s))).transpose()?;
+    let strings = suffixes(Kind::Strings).map(|s| strings::Check::new(ruleset).map(|c| (c, s))).transpose()?;
+    // The walk picks a file where any kind does, so it walks the suffixes of every kind.
+    let mut walked = options.clone();
+    walked.suffixes = match kinds.iter().any(|k| k.1.is_none()) {
+        true => None,
+        false => Some(kinds.iter().flat_map(|k| k.1.iter().flatten().cloned()).collect()),
+    };
+    let results = root.walk(&walked, |path, buffer| {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let lang = lex::Lang::of_name(name);
+        let picks = |s: &Option<Vec<String>>| s.as_ref().is_none_or(|s| s.iter().any(|s| path.ends_with(s.as_str())));
+        let code = identifiers.as_ref().filter(|c| picks(c.1)).map(|c| (&c.0, code::Check::opens(name)));
+        let docs = docs.as_ref().filter(|c| picks(c.1) && lang.is_some_and(docs::reads)).map(|c| &c.0);
+        let strings = strings.as_ref().filter(|c| picks(c.1) && lang.is_some_and(strings::reads)).map(|c| &c.0);
+        let opened = code.is_some_and(|c| c.1) || docs.is_some() || strings.is_some();
+        let text = opened.then(|| walk::read(&root.path, path, buffer)).flatten();
+        let text = text.as_deref();
+        (
+            code.map(|(check, opens)| check.file(path, text.filter(|_| opens))),
+            docs.map(|check| check.file(path, text.unwrap_or_default())),
+            strings.map(|check| check.file(path, text.unwrap_or_default())),
+        )
+    })?;
     let mut out = Output::default();
-    for kind in kinds {
-        let Some(options) = options.reading(reads(kind)) else { continue };
+    for (kind, _) in kinds {
         let found = match kind {
-            Kind::Identifiers => code::run(&ruleset, root, &options)?,
-            Kind::Docs => docs::run(&ruleset, root, &options)?,
-            Kind::Strings => strings::run(&ruleset, root, &options)?,
+            Kind::Identifiers => {
+                let scans: Vec<(&str, &code::Scan)> =
+                    results.iter().filter_map(|(path, r)| Some((path.as_str(), r.0.as_ref()?))).collect();
+                identifiers.as_ref().map(|c| c.0.finish(&scans))
+            }
+            Kind::Docs => docs.as_ref().map(|c| c.0.finish(results.iter().filter_map(|r| r.1.1.as_ref()))),
+            Kind::Strings => strings.as_ref().map(|c| c.0.finish(results.iter().filter_map(|r| r.1.2.as_ref()))),
         };
+        let found = found.unwrap_or_default();
         out.stdout += &found.stdout;
         out.stderr += &found.stderr;
         out.failed |= found.failed;
