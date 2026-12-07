@@ -160,7 +160,7 @@ fn scan(path: &str, text: &str, forbidden: &Forbidden) -> Scan {
     let (mut after_test, mut previous) = (false, false);
     lex::tokens(text, lang, |token| match token {
         Token::Test => after_test = true,
-        Token::Str(..) => {}
+        Token::Str(..) | Token::CfgTest | Token::Punct(_) => {}
         Token::Ident(start, end) => {
             let ident = &text[start..end];
             let exempt = previous && if lang == Lang::Python { ident.starts_with("test") } else { after_test };

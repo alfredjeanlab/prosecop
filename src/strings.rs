@@ -39,20 +39,6 @@ fn test_file(path: &str) -> bool {
         || regex!(r"\.(?:test|spec)\.[cm]?[jt]sx?$").is_match(path)
 }
 
-/// The byte ranges of the Rust items under a `#[test]` or `#[cfg(test)]` attribute, each from the attribute to its
-/// closing brace.
-fn test_items(text: &str) -> Vec<(usize, usize)> {
-    let b = text.as_bytes();
-    let attributes = regex!(r"#\[\s*(?:cfg\(\s*test\s*\)|(?:\w+::)*test)\s*\]").find_iter(text);
-    attributes
-        .filter_map(|attribute| {
-            let brace = attribute.end() + memchr::memchr2(b'{', b';', &b[attribute.end()..])?;
-            // A module declared as `mod tests;` lives in a file of its own, which `test_file` skips.
-            (b[brace] == b'{').then(|| (attribute.start(), lex::closing(b, brace, b"{", b"}")))
-        })
-        .collect()
-}
-
 /// The text of the literal `literal` of `lang`, without its prefix, its quotes and its escapes.
 ///
 /// Each placeholder and span of code stands as the word `X`.
@@ -110,14 +96,27 @@ fn check(rules: &'static DocRules, path: &str, text: &str) -> Vec<Found> {
     if test_file(path) {
         return Vec::new();
     }
-    let tests = if lang == Lang::Rust { test_items(text) } else { Vec::new() };
     let mut literals = Vec::new();
-    lex::tokens(text, lang, |token| {
-        if let Token::Str(start, end) = token
-            && !tests.iter().any(|&(from, to)| from <= start && start < to)
-        {
-            literals.push((start, end));
+    // A Rust item under a `#[test]` or `#[cfg(test)]` attribute is skipped from the attribute to its closing brace.
+    // A test item ends at the `}` that brings the depth back to `test_depth`, or at a `;` before its body.
+    let (mut depth, mut test_depth, mut attribute) = (0usize, None, false);
+    lex::tokens(text, lang, |token| match token {
+        Token::Test | Token::CfgTest => attribute |= test_depth.is_none(),
+        Token::Punct(b'{') => {
+            if std::mem::take(&mut attribute) {
+                test_depth = Some(depth);
+            }
+            depth += 1;
         }
+        Token::Punct(b'}') => {
+            depth = depth.saturating_sub(1);
+            if test_depth == Some(depth) {
+                test_depth = None;
+            }
+        }
+        Token::Punct(_) => attribute = false,
+        Token::Str(start, end) if !attribute && test_depth.is_none() => literals.push((start, end)),
+        Token::Str(..) | Token::Ident(..) => {}
     });
     let docs: BTreeSet<usize> = match lang {
         Lang::Python => docstrings(text, &text.split('\n').collect::<Vec<_>>()).iter().map(|d| d.start).collect(),

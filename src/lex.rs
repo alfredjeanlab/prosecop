@@ -49,6 +49,10 @@ pub enum Token {
     Ident(usize, usize),
     /// A `#[test]` attribute or one of a test framework, such as `#[tokio::test]`.
     Test,
+    /// A `#[cfg(test)]` attribute.
+    CfgTest,
+    /// A Rust `{`, `}` or `;` outside comments and literals, which bound an item.
+    Punct(u8),
     /// A string literal, by the byte range of its quotes and any prefix.
     Str(usize, usize),
 }
@@ -87,7 +91,7 @@ const PLAIN: [bool; 256] = {
     let mut table = [false; 256];
     let mut c = 0;
     while c < 128 {
-        table[c] = !WORD[c] && !matches!(c as u8, b'/' | b'"' | b'\'' | b'#' | b'`');
+        table[c] = !WORD[c] && !matches!(c as u8, b'/' | b'"' | b'\'' | b'#' | b'`' | b'{' | b'}' | b';');
         c += 1;
     }
     table
@@ -185,25 +189,41 @@ fn rust_raw(b: &[u8], r: usize) -> Option<usize> {
     Some(open + 1 + memchr::memmem::find(&b[open + 1..], &close)? + close.len())
 }
 
-/// The end of the attribute at `at`, where it matches `#\[\s*(?:\w+::)*test\b[^\]]*\]`.
-fn test_attribute(text: &str, at: usize) -> Option<usize> {
-    let b = text.as_bytes();
-    if b.get(at + 1) != Some(&b'[') {
-        return None;
-    }
-    let mut i = at + 2;
-    while i < b.len() {
+/// The offset of the first character of `text` from `i` that is not whitespace.
+fn after_space(text: &str, mut i: usize) -> usize {
+    while i < text.len() {
         let (c, len) = char_at(text, i);
         if !crate::py_space(c) {
             break;
         }
         i += len;
     }
+    i
+}
+
+/// The end of the attribute at `at` and its token, where it matches `#\[\s*(?:\w+::)*test\b[^\]]*\]` or
+/// `#\[\s*cfg\(\s*test\s*\)\s*\]`.
+fn test_attribute(text: &str, at: usize) -> Option<(usize, Token)> {
+    let b = text.as_bytes();
+    if b.get(at + 1) != Some(&b'[') {
+        return None;
+    }
+    let mut i = after_space(text, at + 2);
+    if text[i..].starts_with("cfg") && word_end(text, i) == i + 3 {
+        let mut k = after_space(text, i + 3);
+        for part in ["(", "test", ")", "]"] {
+            if !text[k..].starts_with(part) || part == "test" && word_end(text, k) != k + 4 {
+                return None;
+            }
+            k = after_space(text, k + part.len());
+        }
+        return Some((k, Token::CfgTest));
+    }
     // A longer run of segments ends at the same `]`, so the first `test` decides the match.
     loop {
         let end = word_end(text, i);
         if &text[i..end] == "test" {
-            return Some(end + memchr::memchr(b']', &b[end..])? + 1);
+            return Some((end + memchr::memchr(b']', &b[end..])? + 1, Token::Test));
         }
         if end == i || !b[end..].starts_with(b"::") {
             return None;
@@ -255,12 +275,16 @@ pub fn tokens(text: &str, lang: Lang, mut f: impl FnMut(Token)) {
             (Lang::Rust, b'"') => i = string(&mut f, i, quoted(b, i, true)),
             (Lang::Rust, b'\'') => i = rust_char(text, i).unwrap_or(i + 1),
             (Lang::Rust, b'#') => match test_attribute(text, i) {
-                Some(end) => {
-                    f(Token::Test);
+                Some((end, token)) => {
+                    f(token);
                     i = end;
                 }
                 None => i += 1,
             },
+            (Lang::Rust, b'{' | b'}' | b';') => {
+                f(Token::Punct(c));
+                i += 1;
+            }
             (Lang::Script | Lang::C, b'"' | b'\'') | (Lang::Script, b'`') => {
                 i = string(&mut f, i, quoted(b, i, c == b'`'));
             }

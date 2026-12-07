@@ -405,6 +405,13 @@ fn strings_checks_only_literals_shaped_like_sentences_outside_tests() {
 }
 
 #[test]
+fn strings_ends_a_test_at_its_closing_brace_outside_strings_and_comments() {
+    let rust =
+        "#[test]\nfn t() {\n    g(\"{\");\n    // {\n    g('{');\n}\n\nfn f() {\n    g(\"It is not here\");\n}\n";
+    assert_eq!(strings("src/x.rs", rust), ["9: pronoun opener"]);
+}
+
+#[test]
 fn strings_skips_python_docstrings_but_reads_a_message_on_a_line_of_its_own() {
     let python = "\"\"\"It is a module.\"\"\"\n\nLIMIT = 3\n\"\"\"It is the limit of the run.\"\"\"\n\n\
                   def f():\n    \"\"\"It is a function.\"\"\"\n    raise ValueError(\n        \
