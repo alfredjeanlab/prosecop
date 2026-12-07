@@ -2,8 +2,8 @@
 //!
 //! A string literal differs from a doc in ways that decide the literals checked and the rules:
 //!
-//! - Most literals are not prose but code, a key or a list of words, so only a literal shaped like a sentence is
-//!   checked.
+//! - Most literals are code, a key or a list of words rather than prose, so only a literal shaped like a sentence
+//!   is checked.
 //! - A message is often built from fragments, so a literal may start in lower case, mid-sentence or after a comma.
 //! - A placeholder or a span of code stands for a word or a clause, and is matched as one word.
 //! - A message is terse by design, so a colon before a detail and a missing full stop are both sound.

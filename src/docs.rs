@@ -4,7 +4,8 @@
 //! Each violation is reported with the name of its rule.
 //!
 //! A Rust doc and a Python docstring are checked for the rules of prose and shape. Markdown, plain text and the
-//! comments of Makefiles, Dockerfiles and TOML files are checked for house style. A warning never rejects.
+//! comments of Makefiles, Dockerfiles and TOML files are checked for house style. A paragraph of any of them is
+//! checked for where its lines break too. A warning never rejects.
 
 use crate::lex::Lang;
 use crate::patterns::{Found, Paragraph, Rules, list_item, paragraphs};
@@ -14,6 +15,10 @@ use crate::{Lines, Output, py_space};
 
 const SENTENCE_WORDS: usize = 30;
 const SUMMARY_WORDS: usize = 25;
+
+/// The most words of a last line of a paragraph that is too short, which also has at most [`TAIL_CHARS`] characters.
+const TAIL_WORDS: usize = 3;
+const TAIL_CHARS: usize = 10;
 
 fn strip(s: &str) -> &str {
     s.trim_matches(py_space)
@@ -113,6 +118,46 @@ fn head(s: &str) -> String {
     format!("\"{}…\"", s.chars().take(60).collect::<String>())
 }
 
+/// Adds to `found` each break between `lines` of a wrapped paragraph that a reader trips over.
+///
+/// - A last line is too short where it has at most [`TAIL_WORDS`] words and [`TAIL_CHARS`] characters and goes on
+///   with the sentence of the line before it.
+/// - A line that ends with a comma and a conjunction parts the conjunction from the clause that it starts.
+///
+/// A paragraph with a line of a doctest is not checked, because the output of an example is not wrapped.
+fn wrapping(lines: &[(usize, &str)], found: &mut Vec<Found>) {
+    if lines.iter().any(|line| line.1.starts_with(">>>")) {
+        return;
+    }
+    for pair in lines.windows(2) {
+        // A line that starts with a marker such as `(2)` is the next case of a list, so the break is on purpose.
+        let Some(word) = regex!(r",\s+(and|but|or|nor|so)$").captures(pair[0].1) else { continue };
+        if !regex!(r"^\(?\w{1,2}\)\s").is_match(pair[1].1) {
+            let message = format!("Move this \"{}\" to the beginning of the next line.", &word[1]);
+            found.push((pair[0].0, "trailing conjunction", message, true));
+        }
+    }
+    let [.., (_, previous), (n, last)] = lines else { return };
+    let words = last.split(py_space).filter(|w| !w.is_empty()).count();
+    if words <= TAIL_WORDS
+        && last.chars().count() <= TAIL_CHARS
+        && wrapped(last)
+        && wrapped(previous)
+        && !previous.ends_with(['.', '!', '?', ':'])
+    {
+        let message = match lines.len() {
+            2 => "Shorten the previous line so that it fits cleanly on one line.",
+            _ => "Shorten this paragraph so that it fits cleanly on one fewer lines.",
+        };
+        found.push((*n, "short tail", message.into(), true));
+    }
+}
+
+/// Whether `line` is prose that wraps, rather than markup such as HTML, a heading or a link definition.
+fn wrapped(line: &str) -> bool {
+    line.contains(char::is_alphabetic) && !line.starts_with(['<', '#']) && !regex!(r"^\[[^\]]+\]:").is_match(line)
+}
+
 /// Each broken rule of a doc, whose `lines` pair a line number with their text.
 ///
 /// The first sentence of a doc has at most [`SUMMARY_WORDS`] words, unless `what` is `module`.
@@ -120,6 +165,7 @@ fn check_block(rules: &'static Rules, what: &str, lines: &[(usize, &str)]) -> Ve
     let mut found = Vec::new();
     for (n, lines) in paragraphs(lines.iter().copied()).iter().enumerate() {
         let first = lines[0].0;
+        wrapping(lines, &mut found);
         let paragraph = Paragraph::new(lines, false);
         let all = sentences(paragraph.text());
         if n == 0 && all.len() > 1 && list_item(lines[0].1).is_none() {
@@ -189,17 +235,19 @@ fn check_python(rules: &'static Rules, path: &str, source: &str) -> Vec<Found> {
 }
 
 fn check_markdown(rules: &'static Rules, text: &str) -> Vec<Found> {
-    check_prose(rules, text.split('\n').map(|l| if l.starts_with('#') { "" } else { l }))
+    check_prose(rules, (1..).zip(text.split('\n').map(|l| if l.starts_with('#') { "" } else { l })))
 }
 
-/// The comments of a Makefile, a Dockerfile or a TOML file, as a line of text for each line of `text`.
+/// The comments of a Makefile, a Dockerfile or a TOML file, as a number and a text for each line of `text`.
 ///
 /// - A comment is a line whose first character other than whitespace is `#`, without its run of `#` and one space.
 /// - A Makefile line outside a recipe may end with a comment, which starts at a `#` after whitespace.
 /// - A TOML line may end with a comment, which starts at a `#` outside a string.
 /// - A line of code is empty, so that it ends a paragraph of comments.
 /// - A Dockerfile's parser directives and a shebang are not prose, so they are empty too.
-fn comments(text: &str, lang: Lang) -> Vec<&str> {
+///
+/// A comment after code starts a paragraph, because the comment of the line above it is about other code.
+fn comments(text: &str, lang: Lang) -> Vec<(usize, &str)> {
     // Docker reads parser directives only in the comments before any other line.
     let mut header = lang == Lang::Docker;
     let mut open = None;
@@ -216,12 +264,19 @@ fn comments(text: &str, lang: Lang) -> Vec<&str> {
                 code.then(|| regex!(r"[ \t]#").find(line).map(|m| m.end())).flatten()
             }
         };
-        start.map_or("", |start| {
-            let rest = line[start..].trim_start_matches('#');
-            rest.strip_prefix(' ').unwrap_or(rest)
-        })
+        let Some(start) = start else { return vec![""] };
+        let rest = line[start..].trim_start_matches('#');
+        let comment = rest.strip_prefix(' ').unwrap_or(rest);
+        match line[..start].trim_start_matches(py_space).trim_start_matches('#') {
+            "" => vec![comment],
+            _ => vec!["", comment],
+        }
     });
-    lines.collect()
+    let mut numbered = Vec::new();
+    for (n, texts) in (1..).zip(lines) {
+        numbered.extend(texts.into_iter().map(|text| (n, text)));
+    }
+    numbered
 }
 
 /// The offset after the `#` that starts the comment of a TOML `line`, outside its strings.
@@ -266,10 +321,11 @@ fn toml_string_end(line: &[u8], mut i: usize, close: &[u8]) -> Option<usize> {
     }
 }
 
-/// Each broken rule of house style in the paragraphs of `lines`, numbered from one.
-fn check_prose<'a>(rules: &'static Rules, lines: impl IntoIterator<Item = &'a str>) -> Vec<Found> {
+/// Each broken rule of house style in the paragraphs of `lines`, which pair a line number with its text.
+fn check_prose<'a>(rules: &'static Rules, lines: impl IntoIterator<Item = (usize, &'a str)>) -> Vec<Found> {
     let mut found = Vec::new();
-    for lines in paragraphs((1..).zip(lines)) {
+    for lines in paragraphs(lines) {
+        wrapping(&lines, &mut found);
         rules.matches(&Paragraph::new(&lines, true), true, &mut found);
     }
     found
@@ -293,13 +349,14 @@ fn check_rust(rules: &'static Rules, path: &str, text: &str) -> Vec<Found> {
 
 /// The lines that report each broken rule of the file at `path`, and whether one of them rejects it.
 fn check(rules: &'static Rules, path: &str, text: &str) -> (String, bool) {
-    let found = match Lang::of_name(path.rsplit('/').next().unwrap_or(path)) {
+    let mut found = match Lang::of_name(path.rsplit('/').next().unwrap_or(path)) {
         Some(Lang::Python) => check_python(rules, path, text),
         Some(Lang::Prose) => check_markdown(rules, text),
         Some(Lang::Rust) => check_rust(rules, path, text),
         Some(lang @ (Lang::Make | Lang::Docker | Lang::Toml)) => check_prose(rules, comments(text, lang)),
         _ => return (String::new(), false),
     };
+    found.sort_by_key(|f| f.0);
     let mut out = String::new();
     for (line, rule, message, rejects) in &found {
         let verdict = if *rejects { "reject" } else { "warn" };

@@ -278,25 +278,79 @@ fn every_built_in_rule_searches_for_its_words_before_its_pattern() {
 
 #[test]
 fn docs_finds_a_rule_across_the_lines_of_a_paragraph() {
-    assert_eq!(docs("x.rs", "/// One.\n///\n/// It shows what\n/// is typed.\nfn f() {}\n"), ["3: reject: vague what"]);
-    let second = "/// One.\n///\n/// The first line, and\n/// it shows what is typed.\nfn f() {}\n";
+    assert_eq!(
+        docs("x.rs", "/// One.\n///\n/// It shows what\n/// is typed by hand.\nfn f() {}\n"),
+        ["3: reject: vague what"]
+    );
+    let second = "/// One.\n///\n/// The first line\n/// it shows what is typed by hand.\nfn f() {}\n";
     assert_eq!(docs("x.rs", second), ["4: reject: vague what"]);
-    assert_eq!(docs("x.md", "One line.\nIt shows what\nis typed.\n"), ["2: reject: vague what"]);
-    let python = "def f():\n    \"\"\"One.\n\n    It shows what\n    is typed.\n    \"\"\"\n";
+    assert_eq!(docs("x.md", "One line.\nIt shows what\nis typed by hand.\n"), ["2: reject: vague what"]);
+    let python = "def f():\n    \"\"\"One.\n\n    It shows what\n    is typed by hand.\n    \"\"\"\n";
     assert_eq!(docs("x.py", python), ["4: reject: vague what"]);
-    assert_eq!(docs("Cargo.toml", "# It shows what\n# is typed.\na = 1\n"), ["1: reject: vague what"]);
+    assert_eq!(docs("Cargo.toml", "# It shows what\n# is typed by hand.\na = 1\n"), ["1: reject: vague what"]);
 }
 
 #[test]
 fn docs_keeps_paragraphs_list_items_code_and_quotes_apart() {
-    assert!(docs("x.md", "It shows what\n\nis typed.\n").is_empty());
-    assert!(docs("x.md", "- It shows what\n- is typed.\n").is_empty());
-    assert!(docs("x.md", "It shows `what\nis` typed.\n").is_empty());
-    assert!(docs("x.md", "It shows \"what\nis\" typed.\n").is_empty());
-    let after = "/// One.\n///\n/// It shows `what\n/// is` typed, and what is\n/// shown.\nfn f() {}\n";
+    assert!(docs("x.md", "It shows what\n\nis typed by hand.\n").is_empty());
+    assert!(docs("x.md", "- It shows what\n- is typed by hand.\n").is_empty());
+    assert!(docs("x.md", "It shows `what\nis` typed by hand.\n").is_empty());
+    assert!(docs("x.md", "It shows \"what\nis\" typed by hand.\n").is_empty());
+    let after = "/// One.\n///\n/// It shows `what\n/// is` typed, and what is\n/// shown to the user.\nfn f() {}\n";
     assert_eq!(docs("x.rs", after), ["4: reject: vague what"]);
     let words = "/// One.\n///\n/// It".to_string() + &" reads".repeat(28) + " (`a\n/// b`).\nfn f() {}\n";
-    assert!(docs("x.rs", &words).is_empty());
+    assert_eq!(docs("x.rs", &words), ["4: reject: short tail"]);
+}
+
+#[test]
+fn docs_finds_a_short_last_line_and_a_conjunction_that_ends_a_line_of_a_wrapped_paragraph() {
+    let message = |path: &str, text: &str| {
+        let tree = Tree::new(&[(path, text)]);
+        let out = tree.run(&["claude@5/docs.txt", tree.0.join(path).to_str().unwrap()]).stdout;
+        out.lines().map(|l| l.split_once(": reject: ").unwrap().1.to_string()).collect::<Vec<_>>()
+    };
+    let two = "/// Its orientation is changed by ImageIO, which leaves the pixels as\n/// they are.\nfn f() {}\n";
+    assert_eq!(message("x.rs", two), ["short tail: Shorten the previous line so that it fits cleanly on one line."]);
+    let three = "Its size in pixels as it shows, turned, then its count of frames and\nits size on disk, which the \
+                 status line\nshows.\n";
+    assert_eq!(
+        message("x.md", three),
+        ["short tail: Shorten this paragraph so that it fits cleanly on one fewer lines."]
+    );
+    let and = "//! An editor's rules for whole lines: the keys that break, indent, dedent and comment them, and\n//! \
+               the sides of a conflict that a merge marked.\n";
+    assert_eq!(message("x.rs", and), ["trailing conjunction: Move this \"and\" to the beginning of the next line."]);
+    for word in ["but", "or", "nor", "so"] {
+        let text =
+            format!("def f():\n    \"\"\"One.\n\n    It reads the file, {word}\n    it writes the file.\n    \"\"\"\n");
+        assert_eq!(docs("x.py", &text), ["4: reject: trailing conjunction"]);
+    }
+    assert_eq!(
+        docs("Cargo.toml", "# It reads the file, so\n# it writes it.\na = 1\n"),
+        ["1: reject: trailing conjunction"]
+    );
+}
+
+#[test]
+fn docs_keeps_a_short_line_that_is_not_the_tail_of_a_wrapped_sentence() {
+    for text in [
+        "It reads the file.\n\nIt writes.\n",
+        "It reads the file and then\nit writes the rest of it.\n",
+        "It reads the file.\nIt writes.\n",
+        "It reads these:\nthe file.\n",
+        "It reads the file, and the rest.\n",
+        "Heading\n=======\n",
+        "<table>\n<tr>\n</table>\n",
+        "[a]: https://example.com/a\n[b]: x\n",
+        ">>> f(\"a long call that is checked\")\nTrue\n",
+        "It holds a list of cases:\n(1) the first one, or\n(2) the second one.\n",
+    ] {
+        assert!(docs("x.md", text).is_empty(), "{text}");
+    }
+    assert!(docs("Cargo.toml", "a = 1  # It reads the whole file\nb = 2  # once.\n").is_empty());
+    assert!(docs("x.rs", "/// One.\n///\n/// # Errors\n/// Never.\nfn f() {}\n").is_empty());
+    assert!(docs("x.rs", "/// One.\n///\n///     It reads the file and\n///     then.\nfn f() {}\n").is_empty());
+    assert!(docs("x.rs", "fn f() {\n    // It reads the file and\n    // then.\n}\n").is_empty());
 }
 
 #[test]

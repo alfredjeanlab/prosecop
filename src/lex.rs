@@ -27,6 +27,9 @@ impl Lang {
             "Makefile" | "makefile" | "GNUmakefile" => return Some(Lang::Make),
             "Dockerfile" | "Containerfile" => return Some(Lang::Docker),
             _ if name.starts_with("Dockerfile.") || name.starts_with("Containerfile.") => return Some(Lang::Docker),
+            // A file of CMake code or of Python requirements is named as text, but it is not prose.
+            "CMakeLists.txt" => return None,
+            _ if name.starts_with("requirements") && name.ends_with(".txt") => return None,
             _ => {}
         }
         let stem = name.trim_start_matches('.');
