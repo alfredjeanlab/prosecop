@@ -149,7 +149,9 @@ fn wrapping(lines: &[(usize, &str)], found: &mut Vec<Found>) {
         // is the next case of a list, so either break is on purpose.
         let marker = list_item(previous).is_some_and(|end| word.start() <= end);
         let short = word.len() < 4 || DANGLING_WORDS.contains(&word.as_str().to_ascii_lowercase().as_str());
-        if short && !marker && !regex!(r"^\(?\w{1,2}\)\s").is_match(last) {
+        // The word moves only where the last line, with it and a space, is no longer than the line that it leaves.
+        let fits = last.chars().count() + 1 + word.len() <= previous.chars().count();
+        if short && fits && !marker && !regex!(r"^\(?\w{1,2}\)\s").is_match(last) {
             let message = format!("Move this \"{}\" to the beginning of the next line.", word.as_str());
             found.push((*m, "dangling word", message, true));
         }

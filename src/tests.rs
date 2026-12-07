@@ -321,8 +321,9 @@ fn docs_finds_a_short_last_line_and_a_short_word_that_ends_a_line_of_a_wrapped_p
                the sides of a conflict that a merge marked.\n";
     assert_eq!(message("x.rs", and), ["dangling word: Move this \"and\" to the beginning of the next line."]);
     for word in ["but", "or", "nor", "so", "a", "the", "on", "such", "then", "This; it", "Then. It"] {
-        let text =
-            format!("def f():\n    \"\"\"One.\n\n    It reads the file, {word}\n    it writes the file.\n    \"\"\"\n");
+        let text = format!(
+            "def f():\n    \"\"\"One.\n\n    It reads the whole file from the disk, {word}\n    it writes the file.\n    \"\"\"\n"
+        );
         assert_eq!(docs("x.py", &text), ["4: reject: dangling word"]);
     }
     assert_eq!(docs("Cargo.toml", "# It reads the file, so\n# it writes it.\na = 1\n"), ["1: reject: dangling word"]);
@@ -347,6 +348,7 @@ fn docs_keeps_a_short_line_that_is_not_the_tail_of_a_wrapped_sentence() {
         "It holds a list of cases:\n(1) the first one, or\n(2) the second one.\n",
         "1. a\n   b c d e f g h i j k l m n o p.\n",
         "It reads the file, and\nit writes the file back to the disk where\nit was read from.\n",
+        "It reads the file, and\nit writes the file back.\n",
         "It reads the file, then the rest of the file, and the rest, files\nthat it reads twice over.\n",
         "It reads the file, and the rest of the file, and the rest, 10\nfiles that it reads twice.\n",
     ] {
