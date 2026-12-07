@@ -9,8 +9,8 @@ use crate::{Lines, Output};
 
 /// Where a forbidden word is allowed: under the path prefixes in `paths` and inside the compounds in `compounds`.
 ///
-/// A word written `=word` in the list is `exact`, which means that a name of more than one word may have it, such
-/// as `bytes_shown`.
+/// A word written `=word` in the list is `exact`, which means that a name of more than one word may have it,
+/// such as `bytes_shown`.
 #[derive(Default)]
 struct Scope {
     paths: Vec<String>,

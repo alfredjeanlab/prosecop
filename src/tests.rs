@@ -303,7 +303,7 @@ fn docs_keeps_paragraphs_list_items_code_and_quotes_apart() {
 }
 
 #[test]
-fn docs_finds_a_short_last_line_and_a_conjunction_that_ends_a_line_of_a_wrapped_paragraph() {
+fn docs_finds_a_short_last_line_and_a_short_word_that_ends_a_line_of_a_wrapped_paragraph() {
     let message = |path: &str, text: &str| {
         let tree = Tree::new(&[(path, text)]);
         let out = tree.run(&["claude@5/docs.txt", tree.0.join(path).to_str().unwrap()]).stdout;
@@ -319,16 +319,13 @@ fn docs_finds_a_short_last_line_and_a_conjunction_that_ends_a_line_of_a_wrapped_
     );
     let and = "//! An editor's rules for whole lines: the keys that break, indent, dedent and comment them, and\n//! \
                the sides of a conflict that a merge marked.\n";
-    assert_eq!(message("x.rs", and), ["trailing conjunction: Move this \"and\" to the beginning of the next line."]);
-    for word in ["but", "or", "nor", "so"] {
+    assert_eq!(message("x.rs", and), ["dangling word: Move this \"and\" to the beginning of the next line."]);
+    for word in ["but", "or", "nor", "so", "a", "the", "on", "such", "then", "This; it", "Then. It"] {
         let text =
             format!("def f():\n    \"\"\"One.\n\n    It reads the file, {word}\n    it writes the file.\n    \"\"\"\n");
-        assert_eq!(docs("x.py", &text), ["4: reject: trailing conjunction"]);
+        assert_eq!(docs("x.py", &text), ["4: reject: dangling word"]);
     }
-    assert_eq!(
-        docs("Cargo.toml", "# It reads the file, so\n# it writes it.\na = 1\n"),
-        ["1: reject: trailing conjunction"]
-    );
+    assert_eq!(docs("Cargo.toml", "# It reads the file, so\n# it writes it.\na = 1\n"), ["1: reject: dangling word"]);
     let narrow = format!("{}\na short tail.\n", "It reads the file and then ".repeat(3));
     assert!(docs("x.md", &narrow).is_empty());
     let wide = format!("{}\na short tail.\n", "It reads the file and then ".repeat(4));
@@ -348,6 +345,9 @@ fn docs_keeps_a_short_line_that_is_not_the_tail_of_a_wrapped_sentence() {
         "[a]: https://example.com/a\n[b]: x\n",
         ">>> f(\"a long call that is checked\")\nTrue\n",
         "It holds a list of cases:\n(1) the first one, or\n(2) the second one.\n",
+        "1. a\n   b c d e f g h i j k l m n o p.\n",
+        "It reads the file, then the rest of the file, and the rest, files\nthat it reads twice over.\n",
+        "It reads the file, and the rest of the file, and the rest, 10\nfiles that it reads twice.\n",
     ] {
         assert!(docs("x.md", text).is_empty(), "{text}");
     }

@@ -19,6 +19,13 @@ const SUMMARY_WORDS: usize = 25;
 /// The most words of a last line of a paragraph that is too short, which also has at most [`tail_chars`] characters.
 const TAIL_WORDS: usize = 3;
 
+/// The words of four letters that start a clause and may not end a line after a comma, a semicolon or a full stop.
+const DANGLING_WORDS: &[&str] = &[
+    "also", "been", "both", "does", "each", "else", "even", "from", "have", "into", "just", "must", "once", "only",
+    "onto", "over", "some", "such", "than", "that", "them", "then", "they", "this", "upon", "were", "what", "when",
+    "will", "with",
+];
+
 /// The most characters of a last line of a paragraph that is too short, whose other lines are at most `widest` long.
 ///
 /// A tail is one eighth of the width that the paragraph wraps at, such as 10 for 80 columns and 15 for 120.
@@ -128,7 +135,8 @@ fn head(s: &str) -> String {
 ///
 /// - A last line is too short where it has at most [`TAIL_WORDS`] words and [`tail_chars`] characters and goes on
 ///   with the sentence of the line before it.
-/// - A line that ends with a comma and a conjunction parts the conjunction from the clause that it starts.
+/// - A line that ends with a short word after a comma, a semicolon or a full stop parts the word from the clause that
+///   it starts. A short word has at most three letters or is one of [`DANGLING_WORDS`].
 ///
 /// A paragraph with a line of a doctest is not checked, because the output of an example is not wrapped.
 fn wrapping(lines: &[(usize, &str)], found: &mut Vec<Found>) {
@@ -136,11 +144,16 @@ fn wrapping(lines: &[(usize, &str)], found: &mut Vec<Found>) {
         return;
     }
     for pair in lines.windows(2) {
-        // A line that starts with a marker such as `(2)` is the next case of a list, so the break is on purpose.
-        let Some(word) = regex!(r",\s+(and|but|or|nor|so)$").captures(pair[0].1) else { continue };
-        if !regex!(r"^\(?\w{1,2}\)\s").is_match(pair[1].1) {
-            let message = format!("Move this \"{}\" to the beginning of the next line.", &word[1]);
-            found.push((pair[0].0, "trailing conjunction", message, true));
+        let Some(word) = regex!(r"[,;.]\s+([A-Za-z]{1,4})$").captures(pair[0].1).map(|c| c.get(1).unwrap()) else {
+            continue;
+        };
+        // The full stop of a marker such as `1.` starts a list item, and a line that starts with a marker such as `(2)`
+        // is the next case of a list, so either break is on purpose.
+        let marker = list_item(pair[0].1).is_some_and(|end| word.start() <= end);
+        let short = word.len() < 4 || DANGLING_WORDS.contains(&word.as_str().to_ascii_lowercase().as_str());
+        if short && !marker && !regex!(r"^\(?\w{1,2}\)\s").is_match(pair[1].1) {
+            let message = format!("Move this \"{}\" to the beginning of the next line.", word.as_str());
+            found.push((pair[0].0, "dangling word", message, true));
         }
     }
     let [.., (_, previous), (n, last)] = lines else { return };
