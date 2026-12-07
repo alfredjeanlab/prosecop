@@ -12,11 +12,11 @@
 
 use std::collections::BTreeSet;
 
-use crate::docs::{self, DocRules, Found};
 use crate::lex::{self, Lang, Token};
+use crate::patterns::{self, Found, Paragraph, Rules};
 use crate::python::docstrings;
 use crate::rules::Ruleset;
-use crate::{Lines, Output};
+use crate::{Lines, Output, py_space};
 
 /// Lowercase words, one of which a sentence or a clause of English nearly always has and a list of names does not.
 const FUNCTION_WORDS: &[&str] = &[
@@ -58,7 +58,7 @@ fn body(literal: &str, lang: Lang) -> String {
         _ => body,
     };
     let body = regex!(r"\{[^{}]*\}").replace_all(&body, "X");
-    docs::without_code(&body)
+    patterns::without_code(&body)
 }
 
 /// Whether `text` reads as a sentence or a clause of one, rather than code, a name or a list of words.
@@ -88,7 +88,7 @@ fn statement(text: &str, start: usize, end: usize) -> bool {
 
 /// The broken rules of each literal of the file at `path` that is shaped like a sentence, outside tests and
 /// docstrings.
-fn check(rules: &'static DocRules, path: &str, text: &str) -> Vec<Found> {
+fn check(rules: &'static Rules, path: &str, text: &str) -> Vec<Found> {
     let Some(lang) = Lang::of_name(path.rsplit('/').next().unwrap_or(path)).filter(|&lang| reads(lang)) else {
         return Vec::new();
     };
@@ -134,15 +134,25 @@ fn check(rules: &'static DocRules, path: &str, text: &str) -> Vec<Found> {
         if !sentence_shaped(&body) {
             continue;
         }
-        let parts: Vec<(usize, String)> = body.split('\n').map(|part| (first, part.to_string())).collect();
-        docs::matches(&mut found, &parts, rules, false);
+        // The indent of a line of a literal is the indent of the code, so it does not mark a block of code. A message
+        // often puts each sentence on a line of its own without a full stop, so a capitalized word starts a paragraph.
+        let mut lines = Vec::new();
+        for line in body.split('\n').map(|line| line.trim_matches(py_space)) {
+            if regex!(r"^[A-Z][a-z]").is_match(line) {
+                lines.push((first, ""));
+            }
+            lines.push((first, line));
+        }
+        for lines in patterns::paragraphs(lines) {
+            rules.matches(&Paragraph::new(&lines, false), false, &mut found);
+        }
     }
     found
 }
 
 /// The check of string literals against the rules of a ruleset's `strings.txt`.
 pub struct Check {
-    rules: &'static DocRules,
+    rules: &'static Rules,
     name: String,
     advice: String,
 }
@@ -152,7 +162,7 @@ pub type FileReport = (String, BTreeSet<&'static str>);
 
 impl Check {
     pub fn new(ruleset: &Ruleset) -> Result<Check, String> {
-        let rules = DocRules::parse(ruleset.strings.as_deref().unwrap_or_default(), "strings.txt")?;
+        let rules = Rules::parse(ruleset.strings.as_deref().unwrap_or_default(), "strings.txt")?;
         Ok(Check { rules, name: ruleset.name.clone(), advice: ruleset.strings_advice.clone() })
     }
 

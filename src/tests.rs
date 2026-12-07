@@ -257,12 +257,54 @@ fn the_first_argument_names_a_built_in_ruleset_or_a_path_and_may_pick_one_kind()
 
 #[test]
 fn docs_rules_report_an_error_with_its_line_or_rule() {
-    let parse = |text: &str| crate::docs::DocRules::parse(text, "docs.txt").err().unwrap();
+    let parse = |text: &str| crate::patterns::Rules::parse(text, "docs.txt").err().unwrap();
     assert_eq!(parse("verdict = reject\n"), "docs.txt:1: a field must follow a `[NAME]`");
     assert_eq!(parse("[a]\npattern = {verbs}\n"), "docs.txt:2: {verbs} is not defined");
     assert_eq!(parse("[a]\nverdict = maybe\n"), "docs.txt:2: unknown field or value: verdict = maybe");
-    assert!(parse("[a]\npattern = (\nwords = x\n").starts_with("docs.txt: [a]: "));
-    assert_eq!(parse("[a]\nwords = x\n"), "docs.txt: [a]: a rule needs a pattern and words");
+    assert!(parse("[a]\npattern = (\n").starts_with("docs.txt: [a]: "));
+    assert_eq!(parse("[a]\nverdict = warn\n"), "docs.txt: [a]: a rule needs a pattern");
+    let words = "docs.txt:3: the words of a rule come from its pattern, so delete this line";
+    assert_eq!(parse("[a]\npattern = x\nwords = x\n"), words);
+}
+
+#[test]
+fn every_built_in_rule_searches_for_its_words_before_its_pattern() {
+    let (claude, _) = rules::resolve("claude@5").unwrap();
+    for text in [claude.docs.unwrap(), claude.strings.unwrap()] {
+        let rules = crate::patterns::Rules::parse(&text, "rules.txt").unwrap();
+        assert_eq!(rules.names_without_groups(), Vec::<&str>::new());
+    }
+}
+
+#[test]
+fn docs_finds_a_rule_across_the_lines_of_a_paragraph() {
+    assert_eq!(docs("x.rs", "/// One.\n///\n/// It shows what\n/// is typed.\nfn f() {}\n"), ["3: reject: vague what"]);
+    let second = "/// One.\n///\n/// The first line, and\n/// it shows what is typed.\nfn f() {}\n";
+    assert_eq!(docs("x.rs", second), ["4: reject: vague what"]);
+    assert_eq!(docs("x.md", "One line.\nIt shows what\nis typed.\n"), ["2: reject: vague what"]);
+    let python = "def f():\n    \"\"\"One.\n\n    It shows what\n    is typed.\n    \"\"\"\n";
+    assert_eq!(docs("x.py", python), ["4: reject: vague what"]);
+    assert_eq!(docs("Cargo.toml", "# It shows what\n# is typed.\na = 1\n"), ["1: reject: vague what"]);
+}
+
+#[test]
+fn docs_keeps_paragraphs_list_items_code_and_quotes_apart() {
+    assert!(docs("x.md", "It shows what\n\nis typed.\n").is_empty());
+    assert!(docs("x.md", "- It shows what\n- is typed.\n").is_empty());
+    assert!(docs("x.md", "It shows `what\nis` typed.\n").is_empty());
+    assert!(docs("x.md", "It shows \"what\nis\" typed.\n").is_empty());
+    let after = "/// One.\n///\n/// It shows `what\n/// is` typed, and what is\n/// shown.\nfn f() {}\n";
+    assert_eq!(docs("x.rs", after), ["4: reject: vague what"]);
+    let words = "/// One.\n///\n/// It".to_string() + &" reads".repeat(28) + " (`a\n/// b`).\nfn f() {}\n";
+    assert!(docs("x.rs", &words).is_empty());
+}
+
+#[test]
+fn docs_matches_any_whitespace_and_a_letter_outside_ascii_that_folds_to_ascii() {
+    assert_eq!(docs("x.rs", "/// It shows what\u{a0}is\ttyped.\nfn f() {}\n"), ["1: reject: vague what"]);
+    assert_eq!(docs("x.rs", "/// It is be\u{17f}ide the point.\nfn f() {}\n"), ["1: reject: banned word"]);
+    let kelvin = "/// A value that nothing \u{212a}nows.\nfn f() {}\n";
+    assert_eq!(docs("x.rs", kelvin), ["1: reject: negative relative"]);
 }
 
 #[test]
@@ -425,6 +467,19 @@ fn strings_skips_python_docstrings_but_reads_a_message_on_a_line_of_its_own() {
                   def f():\n    \"\"\"It is a function.\"\"\"\n    raise ValueError(\n        \
                   \"It is over the limit of %d\" % LIMIT\n    )\n";
     assert_eq!(strings("x.py", python), ["9: pronoun opener"]);
+}
+
+#[test]
+fn strings_finds_a_rule_across_the_lines_of_a_literal_but_not_across_paragraphs() {
+    let rust = "fn f() {\n    g(\"the parser wrote what\n      is not text\");\n}\n";
+    assert_eq!(strings("x.rs", rust), ["2: vague what"]);
+    assert_eq!(strings("x.rs", "fn f() { g(\"the parser wrote what\\nis not text\"); }\n"), ["1: vague what"]);
+    let python =
+        "def f():\n    raise ValueError(\n        \"\"\"the parser wrote what\n        is not text\"\"\"\n    )\n";
+    assert_eq!(strings("x.py", python), ["3: vague what"]);
+    assert!(strings("x.rs", "fn f() { g(\"the parser wrote what\\n\\nis not text\"); }\n").is_empty());
+    let sentences = "fn f() { g(\"Entity despawned: {e}\\nNote that the entity is gone\"); }\n";
+    assert_eq!(strings("x.rs", sentences), ["1: filler"]);
 }
 
 #[test]

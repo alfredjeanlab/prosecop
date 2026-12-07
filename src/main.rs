@@ -18,6 +18,7 @@ macro_rules! regex {
 mod code;
 mod docs;
 mod lex;
+mod patterns;
 mod python;
 mod rules;
 mod strings;

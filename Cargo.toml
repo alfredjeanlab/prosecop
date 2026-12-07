@@ -16,6 +16,7 @@ fancy-regex = "0.14"
 ignore = "0.4"
 memchr = "2"
 regex = "1"
+regex-syntax = "0.8"
 
 [lints.rust]
 unsafe_code = "forbid"
