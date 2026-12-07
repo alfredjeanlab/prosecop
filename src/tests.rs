@@ -346,6 +346,7 @@ fn docs_keeps_a_short_line_that_is_not_the_tail_of_a_wrapped_sentence() {
         ">>> f(\"a long call that is checked\")\nTrue\n",
         "It holds a list of cases:\n(1) the first one, or\n(2) the second one.\n",
         "1. a\n   b c d e f g h i j k l m n o p.\n",
+        "It reads the file, and\nit writes the file back to the disk where\nit was read from.\n",
         "It reads the file, then the rest of the file, and the rest, files\nthat it reads twice over.\n",
         "It reads the file, and the rest of the file, and the rest, 10\nfiles that it reads twice.\n",
     ] {

@@ -135,28 +135,25 @@ fn head(s: &str) -> String {
 ///
 /// - A last line is too short where it has at most [`TAIL_WORDS`] words and [`tail_chars`] characters and goes on
 ///   with the sentence of the line before it.
-/// - A line that ends with a short word after a comma, a semicolon or a full stop parts the word from the clause that
-///   it starts. A short word has at most three letters or is one of [`DANGLING_WORDS`].
+/// - A line before the last that ends with a short word after a comma, a semicolon or a full stop parts the word from
+///   the clause that it starts. A short word has at most three letters or is one of [`DANGLING_WORDS`].
 ///
 /// A paragraph with a line of a doctest is not checked, because the output of an example is not wrapped.
 fn wrapping(lines: &[(usize, &str)], found: &mut Vec<Found>) {
     if lines.iter().any(|line| line.1.starts_with(">>>")) {
         return;
     }
-    for pair in lines.windows(2) {
-        let Some(word) = regex!(r"[,;.]\s+([A-Za-z]{1,4})$").captures(pair[0].1).map(|c| c.get(1).unwrap()) else {
-            continue;
-        };
+    let [.., (m, previous), (n, last)] = lines else { return };
+    if let Some(word) = regex!(r"[,;.]\s+([A-Za-z]{1,4})$").captures(previous).map(|c| c.get(1).unwrap()) {
         // The full stop of a marker such as `1.` starts a list item, and a line that starts with a marker such as `(2)`
         // is the next case of a list, so either break is on purpose.
-        let marker = list_item(pair[0].1).is_some_and(|end| word.start() <= end);
+        let marker = list_item(previous).is_some_and(|end| word.start() <= end);
         let short = word.len() < 4 || DANGLING_WORDS.contains(&word.as_str().to_ascii_lowercase().as_str());
-        if short && !marker && !regex!(r"^\(?\w{1,2}\)\s").is_match(pair[1].1) {
+        if short && !marker && !regex!(r"^\(?\w{1,2}\)\s").is_match(last) {
             let message = format!("Move this \"{}\" to the beginning of the next line.", word.as_str());
-            found.push((pair[0].0, "dangling word", message, true));
+            found.push((*m, "dangling word", message, true));
         }
     }
-    let [.., (_, previous), (n, last)] = lines else { return };
     let words = last.split(py_space).filter(|w| !w.is_empty()).count();
     if words <= TAIL_WORDS
         && last.chars().count() <= tail_chars(lines.iter().map(|line| line.1.chars().count()).max().unwrap_or(0))
