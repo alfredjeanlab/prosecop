@@ -104,7 +104,7 @@ fn statement(text: &str, start: usize, end: usize) -> bool {
 /// The broken rules of each literal of the file at `path` that is shaped like a sentence, outside tests and
 /// docstrings.
 fn check(rules: &'static DocRules, path: &str, text: &str) -> Vec<Found> {
-    let Some(lang) = Lang::of_suffix(path.rsplit('/').next().unwrap_or(path)).filter(|&lang| reads(lang)) else {
+    let Some(lang) = Lang::of_name(path.rsplit('/').next().unwrap_or(path)).filter(|&lang| reads(lang)) else {
         return Vec::new();
     };
     if test_file(path) {
@@ -148,7 +148,7 @@ fn check(rules: &'static DocRules, path: &str, text: &str) -> Vec<Found> {
 pub fn run(ruleset: &Ruleset, root: &Root, options: &Options) -> Result<Output, String> {
     let rules = DocRules::parse(ruleset.strings.as_deref().unwrap_or_default(), "strings.txt")?;
     let results = root.walk(options, |path, buffer| {
-        let read = Lang::of_suffix(path.rsplit('/').next().unwrap_or(path)).is_some_and(reads);
+        let read = Lang::of_name(path.rsplit('/').next().unwrap_or(path)).is_some_and(reads);
         let found = if read {
             check(rules, path, &walk::read(&root.path, path, buffer).unwrap_or_default())
         } else {

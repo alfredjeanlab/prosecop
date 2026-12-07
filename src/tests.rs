@@ -270,6 +270,32 @@ fn docs_reads_plain_text_as_prose() {
 }
 
 #[test]
+fn docs_checks_the_comments_of_makefiles() {
+    let make = "# It shows what is typed.\nX := what  # It shows what is typed.\n\nall:\n\techo what # what is\n\t# It shows what is typed.\n";
+    for path in ["Makefile", "makefile", "GNUmakefile", "sub/rules.mk"] {
+        assert_eq!(docs(path, make), ["1: reject: vague what", "2: reject: vague what", "6: reject: vague what"]);
+    }
+    assert!(docs("Makefile", "X := what is\nall:\n\techo 'what is'\n").is_empty());
+}
+
+#[test]
+fn docs_checks_the_comments_of_dockerfiles_but_not_their_directives() {
+    let docker =
+        "# syntax=docker/dockerfile:1\n# escape=`\n## It shows what is typed.\nFROM what\nRUN echo what # what is\n";
+    for path in ["Dockerfile", "Dockerfile.dev", "Containerfile", "app.dockerfile"] {
+        assert_eq!(docs(path, docker), ["3: reject: vague what"]);
+    }
+    assert_eq!(docs("Dockerfile", "FROM x\n# check=what is typed\n"), ["2: reject: vague what"]);
+}
+
+#[test]
+fn code_and_strings_skip_makefiles_and_dockerfiles() {
+    assert!(code("desk/Makefile", "kept:\n\techo \"kept\"\n").is_empty());
+    assert!(code("desk/Dockerfile", "FROM kept\n").is_empty());
+    assert!(strings("Makefile", "all:\n\techo \"It shows what is typed.\"\n").is_empty());
+}
+
+#[test]
 fn code_checks_untracked_files_outside_gitignore() {
     let tree = Tree::new(&[(".gitignore", "ignored/\n"), ("a.rs", "")]);
     for path in ["untracked/kept.rs", "ignored/kept.rs"] {

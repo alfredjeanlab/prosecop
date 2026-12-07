@@ -10,11 +10,23 @@ pub enum Lang {
     C,
     /// Markdown or plain text.
     Prose,
+    /// A Makefile, whose comments are the only text that is checked.
+    Make,
+    /// A Dockerfile or Containerfile, whose comments are the only text that is checked.
+    Docker,
 }
 
 impl Lang {
-    /// The language of a file by its suffix, as `pathlib` finds the suffix.
-    pub fn of_suffix(name: &str) -> Option<Lang> {
+    /// The language of a file by its name, or else by its suffix as `pathlib` finds the suffix.
+    ///
+    /// A Dockerfile may have a suffix after its name, as in `Dockerfile.dev`.
+    pub fn of_name(name: &str) -> Option<Lang> {
+        match name {
+            "Makefile" | "makefile" | "GNUmakefile" => return Some(Lang::Make),
+            "Dockerfile" | "Containerfile" => return Some(Lang::Docker),
+            _ if name.starts_with("Dockerfile.") || name.starts_with("Containerfile.") => return Some(Lang::Docker),
+            _ => {}
+        }
         let stem = name.trim_start_matches('.');
         match stem.rfind('.').map(|i| &stem[i..]) {
             Some(".rs") => Some(Lang::Rust),
@@ -22,6 +34,8 @@ impl Lang {
             Some(".ts" | ".tsx" | ".js" | ".jsx" | ".mjs") => Some(Lang::Script),
             Some(".c" | ".h") => Some(Lang::C),
             Some(".md" | ".txt") => Some(Lang::Prose),
+            Some(".mk" | ".make") => Some(Lang::Make),
+            Some(".dockerfile" | ".containerfile") => Some(Lang::Docker),
             _ => None,
         }
     }
@@ -309,6 +323,6 @@ fn prefixed(text: &str, lang: Lang, i: usize, end: usize) -> Option<usize> {
                 _ => None,
             }
         }
-        Lang::Script | Lang::C | Lang::Prose => None,
+        Lang::Script | Lang::C | Lang::Prose | Lang::Make | Lang::Docker => None,
     }
 }

@@ -1,9 +1,11 @@
-# The rules that `docs` finds by pattern in doc comments, docstrings and Markdown, in the order they are reported.
+# The rules that `docs` finds by pattern in doc comments, docstrings, Markdown and the comments of Makefiles and
+# Dockerfiles, in the order they are reported.
 #
 # - `let NAME = VALUE` defines a value that `{NAME}` stands for in a later pattern or words.
 # - `[NAME]` starts a rule, then each of its fields is a line of `KEY = VALUE`:
 #   - `verdict`: `reject`, or `warn` for a rule that finds a broken rule too loosely to reject.
-#   - `markdown`: `true` where Markdown and plain text are checked for the rule, not only docs. It is `false` by default.
+#   - `markdown`: `true` where Markdown, plain text and the comments of Makefiles and Dockerfiles are checked for the
+#     rule, not only docs. It is `false` by default.
 #   - `pattern`: the regular expression of a match, which may have negative lookaheads.
 #   - `advice`: what to do about a match, which the check of strings prints once for each rule that it finds.
 #   - `words`: a group of words separated by `|`, one of which every match has, in ASCII without case. A rule may

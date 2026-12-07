@@ -73,7 +73,7 @@ impl Options {
 
 /// Whether the files of `suffix`, such as `.rs`, are of a language that `reads`.
 pub fn reads_suffix(suffix: &str, reads: fn(Lang) -> bool) -> bool {
-    Lang::of_suffix(&format!("x{suffix}")).is_some_and(reads)
+    Lang::of_name(&format!("x{suffix}")).is_some_and(reads)
 }
 
 /// The directory that a check runs from, which is the current directory outside of tests.

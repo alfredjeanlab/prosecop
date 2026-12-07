@@ -151,7 +151,7 @@ struct Scan {
 fn scan(path: &str, text: &str, forbidden: &Forbidden) -> Scan {
     let name = path.rsplit('/').next().unwrap_or(path);
     let shebang = text.starts_with("#!/usr/bin/env python");
-    let lang = Lang::of_suffix(name).filter(|&lang| lang != Lang::Prose);
+    let lang = Lang::of_name(name).filter(|&lang| reads(lang));
     let Some(lang) = lang.or(shebang.then_some(Lang::Python)) else {
         return Scan::default();
     };
@@ -225,9 +225,9 @@ fn reasons<'a>(heading: &str, keys: &BTreeSet<String>, reason: impl Fn(&str) -> 
     keys.iter().fold(format!("{heading}\n"), |out, key| out + &format!("  {key}: {}\n", reason(key)))
 }
 
-/// Whether the identifiers of a file of `lang` are checked, which is every language except prose.
+/// Whether the identifiers of a file of `lang` are checked, which is every language that the lexer reads.
 pub fn reads(lang: Lang) -> bool {
-    lang != Lang::Prose
+    matches!(lang, Lang::Rust | Lang::Python | Lang::Script | Lang::C)
 }
 
 /// Checks the identifiers and the file names of the files that `options` pick against the word list of `ruleset`.
@@ -236,7 +236,7 @@ pub fn run(ruleset: &Ruleset, root: &Root, options: &Options) -> Result<Output, 
     let forbidden = Forbidden::parse(list, &options.forbid, &options.allow);
     let scans = root.walk(options, |path, buffer| {
         let name = path.rsplit('/').next().unwrap_or(path);
-        if Lang::of_suffix(name).map_or(name.contains('.'), |lang| lang == Lang::Prose) {
+        if Lang::of_name(name).map_or(name.contains('.'), |lang| !reads(lang)) {
             return Scan::default();
         }
         walk::read(&root.path, path, buffer).map_or_else(Scan::default, |t| scan(path, &t, &forbidden))

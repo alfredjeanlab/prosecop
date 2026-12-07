@@ -1,10 +1,10 @@
-//! The check of Rust doc comments, Python docstrings, and Markdown and plain text against the rules of a ruleset's
-//! `docs.txt`.
+//! The check of Rust doc comments, Python docstrings, Markdown and plain text, and the comments of Makefiles and
+//! Dockerfiles against the rules of a ruleset's `docs.txt`.
 //!
 //! Each violation is reported with the name of its rule.
 //!
-//! A Rust doc and a Python docstring are checked for the rules of prose and shape, and Markdown and plain text for
-//! house style. A warning never rejects.
+//! A Rust doc and a Python docstring are checked for the rules of prose and shape. Markdown, plain text and the
+//! comments of Makefiles and Dockerfiles are checked for house style. A warning never rejects.
 
 use std::sync::OnceLock;
 
@@ -433,8 +433,42 @@ fn check_python(rules: &'static DocRules, path: &str, source: &str) -> Vec<Found
 
 fn check_markdown(rules: &'static DocRules, text: &str) -> Vec<Found> {
     let lines: Vec<&str> = text.split('\n').map(|l| if l.starts_with('#') { "" } else { l }).collect();
+    check_prose(rules, &lines)
+}
+
+/// The comments of a Makefile or a Dockerfile, as a line of text for each line of `text`.
+///
+/// - A comment is a line whose first character other than whitespace is `#`, without its run of `#` and one space.
+/// - A Makefile line outside a recipe may end with a comment, which starts at a `#` after whitespace.
+/// - A line of code is empty, so that it ends a paragraph of comments.
+/// - A Dockerfile's parser directives and a shebang are not prose, so they are empty too.
+fn comments(text: &str, lang: Lang) -> Vec<&str> {
+    // Docker reads parser directives only in the comments before any other line.
+    let mut header = lang == Lang::Docker;
+    let lines = text.split('\n').map(|line| {
+        let start = match line.trim_start_matches(py_space).strip_prefix('#') {
+            Some(rest) => {
+                header &= regex!(r"(?i)^\s*(?:syntax|escape|check)\s*=").is_match(rest);
+                (!header && !rest.starts_with('!')).then_some(line.len() - rest.len())
+            }
+            None => {
+                header = false;
+                let code = lang == Lang::Make && !line.starts_with('\t');
+                code.then(|| regex!(r"[ \t]#").find(line).map(|m| m.end())).flatten()
+            }
+        };
+        start.map_or("", |start| {
+            let rest = line[start..].trim_start_matches('#');
+            rest.strip_prefix(' ').unwrap_or(rest)
+        })
+    });
+    lines.collect()
+}
+
+/// Each broken rule of house style in the paragraphs of `lines`, numbered from one.
+fn check_prose(rules: &'static DocRules, lines: &[&str]) -> Vec<Found> {
     let mut found = Vec::new();
-    for paragraph in prose(&lines) {
+    for paragraph in prose(lines) {
         let lines: Vec<(usize, String)> = paragraph
             .iter()
             .map(|&(k, l)| (k + 1, regex!(r#""[^"]*""#).replace_all(&without_code(l), "X").into_owned()))
@@ -461,10 +495,11 @@ fn check_rust(rules: &'static DocRules, path: &str, text: &str) -> Vec<Found> {
 
 /// The lines that report each broken rule of the file at `path`, and whether one of them rejects it.
 fn check(rules: &'static DocRules, path: &str, text: &str) -> (String, bool) {
-    let found = match Lang::of_suffix(path.rsplit('/').next().unwrap_or(path)) {
+    let found = match Lang::of_name(path.rsplit('/').next().unwrap_or(path)) {
         Some(Lang::Python) => check_python(rules, path, text),
         Some(Lang::Prose) => check_markdown(rules, text),
         Some(Lang::Rust) => check_rust(rules, path, text),
+        Some(lang @ (Lang::Make | Lang::Docker)) => check_prose(rules, &comments(text, lang)),
         _ => return (String::new(), false),
     };
     let mut out = String::new();
@@ -475,9 +510,9 @@ fn check(rules: &'static DocRules, path: &str, text: &str) -> (String, bool) {
     (out, found.iter().any(|f| f.3))
 }
 
-/// Whether the docs of a file of `lang` are checked: a Rust doc comment, a Python docstring, or prose.
+/// Whether the docs of a file of `lang` are checked, which are its doc comments, docstrings, prose or comments.
 pub fn reads(lang: Lang) -> bool {
-    matches!(lang, Lang::Rust | Lang::Python | Lang::Prose)
+    matches!(lang, Lang::Rust | Lang::Python | Lang::Prose | Lang::Make | Lang::Docker)
 }
 
 /// Checks the docs of the files that `options` pick against the rules of `ruleset`.
@@ -485,7 +520,7 @@ pub fn run(ruleset: &Ruleset, root: &Root, options: &Options) -> Result<Output, 
     let rules = DocRules::parse(ruleset.docs.as_deref().unwrap_or_default(), "docs.txt")?;
     let results = root.walk(options, |path, buffer| {
         // Only a file of a language that this check reads is opened.
-        match Lang::of_suffix(path.rsplit('/').next().unwrap_or(path)).is_some_and(reads) {
+        match Lang::of_name(path.rsplit('/').next().unwrap_or(path)).is_some_and(reads) {
             true => check(rules, path, &walk::read(&root.path, path, buffer).unwrap_or_default()),
             false => (String::new(), false),
         }
