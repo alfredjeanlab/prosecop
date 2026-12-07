@@ -289,9 +289,28 @@ fn docs_checks_the_comments_of_dockerfiles_but_not_their_directives() {
 }
 
 #[test]
-fn code_and_strings_skip_makefiles_and_dockerfiles() {
+fn docs_checks_the_comments_of_toml_outside_strings() {
+    let toml = r##"# It shows what is typed.
+a = "what is # what is" # It shows what is typed.
+b = 'x\' # what is
+c = """
+# what is
+""" # what is
+d = '''what is # what'''
+e = "\"#"
+"##;
+    let found = docs("Cargo.toml", toml);
+    assert_eq!(
+        found,
+        ["1: reject: vague what", "2: reject: vague what", "3: reject: vague what", "6: reject: vague what"]
+    );
+}
+
+#[test]
+fn code_and_strings_skip_makefiles_dockerfiles_and_toml() {
     assert!(code("desk/Makefile", "kept:\n\techo \"kept\"\n").is_empty());
     assert!(code("desk/Dockerfile", "FROM kept\n").is_empty());
+    assert!(code("desk/x.toml", "kept = 1\n").is_empty());
     assert!(strings("Makefile", "all:\n\techo \"It shows what is typed.\"\n").is_empty());
 }
 

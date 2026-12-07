@@ -14,6 +14,8 @@ pub enum Lang {
     Make,
     /// A Dockerfile or Containerfile, whose comments are the only text that is checked.
     Docker,
+    /// A TOML file, whose comments are the only text that is checked.
+    Toml,
 }
 
 impl Lang {
@@ -36,6 +38,7 @@ impl Lang {
             Some(".md" | ".txt") => Some(Lang::Prose),
             Some(".mk" | ".make") => Some(Lang::Make),
             Some(".dockerfile" | ".containerfile") => Some(Lang::Docker),
+            Some(".toml") => Some(Lang::Toml),
             _ => None,
         }
     }
@@ -323,6 +326,6 @@ fn prefixed(text: &str, lang: Lang, i: usize, end: usize) -> Option<usize> {
                 _ => None,
             }
         }
-        Lang::Script | Lang::C | Lang::Prose | Lang::Make | Lang::Docker => None,
+        Lang::Script | Lang::C | Lang::Prose | Lang::Make | Lang::Docker | Lang::Toml => None,
     }
 }

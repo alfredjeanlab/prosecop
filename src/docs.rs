@@ -1,10 +1,10 @@
-//! The check of Rust doc comments, Python docstrings, Markdown and plain text, and the comments of Makefiles and
-//! Dockerfiles against the rules of a ruleset's `docs.txt`.
+//! The check of Rust doc comments, Python docstrings, Markdown and plain text, and the comments of Makefiles,
+//! Dockerfiles and TOML files against the rules of a ruleset's `docs.txt`.
 //!
 //! Each violation is reported with the name of its rule.
 //!
 //! A Rust doc and a Python docstring are checked for the rules of prose and shape. Markdown, plain text and the
-//! comments of Makefiles and Dockerfiles are checked for house style. A warning never rejects.
+//! comments of Makefiles, Dockerfiles and TOML files are checked for house style. A warning never rejects.
 
 use std::sync::OnceLock;
 
@@ -436,17 +436,20 @@ fn check_markdown(rules: &'static DocRules, text: &str) -> Vec<Found> {
     check_prose(rules, &lines)
 }
 
-/// The comments of a Makefile or a Dockerfile, as a line of text for each line of `text`.
+/// The comments of a Makefile, a Dockerfile or a TOML file, as a line of text for each line of `text`.
 ///
 /// - A comment is a line whose first character other than whitespace is `#`, without its run of `#` and one space.
 /// - A Makefile line outside a recipe may end with a comment, which starts at a `#` after whitespace.
+/// - A TOML line may end with a comment, which starts at a `#` outside a string.
 /// - A line of code is empty, so that it ends a paragraph of comments.
 /// - A Dockerfile's parser directives and a shebang are not prose, so they are empty too.
 fn comments(text: &str, lang: Lang) -> Vec<&str> {
     // Docker reads parser directives only in the comments before any other line.
     let mut header = lang == Lang::Docker;
+    let mut open = None;
     let lines = text.split('\n').map(|line| {
         let start = match line.trim_start_matches(py_space).strip_prefix('#') {
+            _ if lang == Lang::Toml => toml_comment(line.as_bytes(), &mut open),
             Some(rest) => {
                 header &= regex!(r"(?i)^\s*(?:syntax|escape|check)\s*=").is_match(rest);
                 (!header && !rest.starts_with('!')).then_some(line.len() - rest.len())
@@ -463,6 +466,38 @@ fn comments(text: &str, lang: Lang) -> Vec<&str> {
         })
     });
     lines.collect()
+}
+
+/// The offset after the `#` that starts the comment of a TOML `line`, outside its strings.
+///
+/// The delimiter of a multi-line string that is still open after `line` is kept in `open` for the next line.
+fn toml_comment(line: &[u8], open: &mut Option<&'static [u8]>) -> Option<usize> {
+    let mut i = 0;
+    loop {
+        if let Some(close) = *open {
+            let escapes = close[0] == b'"';
+            let end = (i..line.len()).find(|&k| line[k..].starts_with(close) && !escaped(line, k, escapes))?;
+            *open = None;
+            i = end + close.len();
+        }
+        let k = i + line[i..].iter().position(|&c| matches!(c, b'#' | b'"' | b'\''))?;
+        match line[k] {
+            b'#' => return Some(k + 1),
+            quote if line[k..].starts_with(&[quote; 3]) => {
+                *open = Some(if quote == b'"' { b"\"\"\"" } else { b"\'\'\'" });
+                i = k + 3;
+            }
+            quote => {
+                let close = (k + 1..line.len()).find(|&e| line[e] == quote && !escaped(line, e, quote == b'"'))?;
+                i = close + 1;
+            }
+        }
+    }
+}
+
+/// Whether the character at `at` of `line` follows an odd run of backslashes, where `escapes` allows escapes at all.
+fn escaped(line: &[u8], at: usize, escapes: bool) -> bool {
+    escapes && line[..at].iter().rev().take_while(|&&c| c == b'\\').count() % 2 == 1
 }
 
 /// Each broken rule of house style in the paragraphs of `lines`, numbered from one.
@@ -499,7 +534,7 @@ fn check(rules: &'static DocRules, path: &str, text: &str) -> (String, bool) {
         Some(Lang::Python) => check_python(rules, path, text),
         Some(Lang::Prose) => check_markdown(rules, text),
         Some(Lang::Rust) => check_rust(rules, path, text),
-        Some(lang @ (Lang::Make | Lang::Docker)) => check_prose(rules, &comments(text, lang)),
+        Some(lang @ (Lang::Make | Lang::Docker | Lang::Toml)) => check_prose(rules, &comments(text, lang)),
         _ => return (String::new(), false),
     };
     let mut out = String::new();
@@ -512,7 +547,7 @@ fn check(rules: &'static DocRules, path: &str, text: &str) -> (String, bool) {
 
 /// Whether the docs of a file of `lang` are checked, which are its doc comments, docstrings, prose or comments.
 pub fn reads(lang: Lang) -> bool {
-    matches!(lang, Lang::Rust | Lang::Python | Lang::Prose | Lang::Make | Lang::Docker)
+    matches!(lang, Lang::Rust | Lang::Python | Lang::Prose | Lang::Make | Lang::Docker | Lang::Toml)
 }
 
 /// Checks the docs of the files that `options` pick against the rules of `ruleset`.
