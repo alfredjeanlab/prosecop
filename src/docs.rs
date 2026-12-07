@@ -472,31 +472,41 @@ fn comments(text: &str, lang: Lang) -> Vec<&str> {
 /// The delimiter of a multi-line string that is still open after `line` is kept in `open` for the next line.
 fn toml_comment(line: &[u8], open: &mut Option<&'static [u8]>) -> Option<usize> {
     let mut i = 0;
+    if let Some(close) = *open {
+        i = toml_string_end(line, 0, close)?;
+        *open = None;
+    }
     loop {
-        if let Some(close) = *open {
-            let escapes = close[0] == b'"';
-            let end = (i..line.len()).find(|&k| line[k..].starts_with(close) && !escaped(line, k, escapes))?;
-            *open = None;
-            i = end + close.len();
-        }
-        let k = i + line[i..].iter().position(|&c| matches!(c, b'#' | b'"' | b'\''))?;
-        match line[k] {
-            b'#' => return Some(k + 1),
-            quote if line[k..].starts_with(&[quote; 3]) => {
-                *open = Some(if quote == b'"' { b"\"\"\"" } else { b"\'\'\'" });
-                i = k + 3;
-            }
-            quote => {
-                let close = (k + 1..line.len()).find(|&e| line[e] == quote && !escaped(line, e, quote == b'"'))?;
-                i = close + 1;
-            }
-        }
+        let k = i + memchr::memchr3(b'#', b'"', b'\'', &line[i..])?;
+        let close: &'static [u8] = match (line[k], line[k..].starts_with(&[line[k]; 3])) {
+            (b'#', _) => return Some(k + 1),
+            (b'"', true) => b"\"\"\"",
+            (b'"', false) => b"\"",
+            (_, true) => b"\'\'\'",
+            (_, false) => b"\'",
+        };
+        i = toml_string_end(line, k + close.len(), close).or_else(|| {
+            *open = (close.len() == 3).then_some(close);
+            None
+        })?;
     }
 }
 
-/// Whether the character at `at` of `line` follows an odd run of backslashes, where `escapes` allows escapes at all.
-fn escaped(line: &[u8], at: usize, escapes: bool) -> bool {
-    escapes && line[..at].iter().rev().take_while(|&&c| c == b'\\').count() % 2 == 1
+/// The end of the TOML string that `close` ends, from `i` of `line` inside it, or `None` where the line ends first.
+///
+/// A backslash escapes the next character of a basic string, which `"` or `"""` quotes.
+fn toml_string_end(line: &[u8], mut i: usize, close: &[u8]) -> Option<usize> {
+    loop {
+        let rest = line.get(i..)?;
+        let k = i + if close[0] == b'"' { memchr::memchr2(b'"', b'\\', rest) } else { memchr::memchr(b'\'', rest) }?;
+        if line[k] == b'\\' {
+            i = k + 2;
+        } else if line[k..].starts_with(close) {
+            return Some(k + close.len());
+        } else {
+            i = k + 1;
+        }
+    }
 }
 
 /// Each broken rule of house style in the paragraphs of `lines`, numbered from one.

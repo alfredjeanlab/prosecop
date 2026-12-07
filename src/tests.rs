@@ -299,11 +299,18 @@ c = """
 """ # what is
 d = '''what is # what'''
 e = "\"#"
+f = "a\\" # what is
 "##;
     let found = docs("Cargo.toml", toml);
     assert_eq!(
         found,
-        ["1: reject: vague what", "2: reject: vague what", "3: reject: vague what", "6: reject: vague what"]
+        [
+            "1: reject: vague what",
+            "2: reject: vague what",
+            "3: reject: vague what",
+            "6: reject: vague what",
+            "9: reject: vague what"
+        ]
     );
 }
 
