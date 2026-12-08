@@ -10,7 +10,7 @@ spells       # The word may refer to the text of a value, its syntax or its name
 spelling     # The word may refer to the text of a value, its syntax or its name, so the identifier should name which of these it is, such as a repr or a text.
 handed       # The word says only that a value passes from one owner to another, so the identifier should name the value or the owner that receives it.
 listed       # The word says only that a thing appears in some list, so the identifier should name the list or why the thing belongs to it.
-held allow held_kib held_bytes  # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
+=held        # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
 hold         # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
 holds        # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
 holding      # The verb may mean to contain, to own, to keep or to lock, so the identifier should name the contents, the owner or the lock.
@@ -38,7 +38,7 @@ heard        # The verb may mean to receive, to observe or to be notified, so th
 counted      # The word may mean tallied, reference-counted or considered, so the identifier should name the thing counted, such as a tally, a count or a reference count.
 kept         # The verb may mean to retain, to own, to preserve or to not discard, so the identifier should name the retained value and why it is retained, such as a memo, a cache or a backup.
 =shown       # The word may mean displayed, revealed or allowed to be seen, so the identifier should name the displayed value, such as a label, a text or a display name.
-named allow named_user named_users named_temp_file named_temporary_file user_named_funcs  # The word may mean called, labeled, resolved or registered by a name, so the identifier should name what the name is for or what the value is, such as a name, an id or a resolved name.
+=named       # The word may mean called, labeled, resolved or registered by a name, so the identifier should name what the name is for or what the value is, such as a name, an id or a resolved name.
 say          # The verb may mean to word, to display, to report or to send a text, so the identifier should name that text, such as a message, a label, an error or a response.
 says         # The verb may mean to word, to display, to report or to send a text, so the identifier should name that text, such as a message, a label, an error or a response.
 said         # The verb may mean to word, to display, to report or to send a text, so the identifier should name that text, such as a message, a label, an error or a response.
