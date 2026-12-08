@@ -54,8 +54,8 @@ pub enum Token {
     Test,
     /// A `#[cfg(test)]` attribute.
     CfgTest,
-    /// A Rust `{`, `}` or `;` outside comments and literals, which bound an item.
-    Punct(u8),
+    /// A brace, a parenthesis, a square bracket or a `;` outside comments and literals, by its byte and its offset.
+    Punct(u8, usize),
     /// A string literal, by the byte range of its quotes and any prefix.
     Str(usize, usize),
 }
@@ -94,7 +94,8 @@ const PLAIN: [bool; 256] = {
     let mut table = [false; 256];
     let mut c = 0;
     while c < 128 {
-        table[c] = !WORD[c] && !matches!(c as u8, b'/' | b'"' | b'\'' | b'#' | b'`' | b'{' | b'}' | b';');
+        table[c] = !WORD[c]
+            && !matches!(c as u8, b'/' | b'"' | b'\'' | b'#' | b'`' | b'{' | b'}' | b';' | b'(' | b')' | b'[' | b']');
         c += 1;
     }
     table
@@ -284,8 +285,8 @@ pub fn tokens(text: &str, lang: Lang, mut f: impl FnMut(Token)) {
                 }
                 None => i += 1,
             },
-            (Lang::Rust, b'{' | b'}' | b';') => {
-                f(Token::Punct(c));
+            (_, b'{' | b'}' | b';' | b'(' | b')' | b'[' | b']') => {
+                f(Token::Punct(c, i));
                 i += 1;
             }
             (Lang::Script | Lang::C, b'"' | b'\'') | (Lang::Script, b'`') => {

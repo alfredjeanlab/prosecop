@@ -32,12 +32,12 @@ ungiven      # The word may mean passed, supplied, assumed or known, so the iden
 spelt        # The word is the British past tense of spell, which may refer to the text of a value, its syntax or its name, so the identifier should name which of these it is.
 took         # The verb may mean to receive, to accept, to consume or to spend, so the identifier should name what was received, accepted or consumed.
 went         # The verb may mean to proceed, to fail or to pass through, so the identifier should name the outcome or the position reached.
-got          # The verb may mean to fetch, to receive, to compute or to become, so the identifier should name the value obtained or the operation.
+got allow local  # The verb may mean to fetch, to receive, to compute or to become, so the identifier should name the value obtained or the operation.
 heard        # The verb may mean to receive, to observe or to be notified, so the identifier should name the event or the message that arrived.
 =owed        # The word may mean a debt, a pending amount or a duty, so the identifier should name the amount still due or the party that is due it.
-counted      # The word may mean tallied, reference-counted or considered, so the identifier should name the thing counted, such as a tally, a count or a reference count.
+counted allow local  # The word may mean tallied, reference-counted or considered, so the identifier should name the thing counted, such as a tally, a count or a reference count.
 kept         # The verb may mean to retain, to own, to preserve or to not discard, so the identifier should name the retained value and why it is retained, such as a memo, a cache or a backup.
-=shown       # The word may mean displayed, revealed or allowed to be seen, so the identifier should name the displayed value, such as a label, a text or a display name.
+=shown allow field local  # The word may mean displayed, revealed or allowed to be seen, so the identifier should name the displayed value, such as a label, a text or a display name.
 =named       # The word may mean called, labeled, resolved or registered by a name, so the identifier should name what the name is for or what the value is, such as a name, an id or a resolved name.
 say          # The verb may mean to word, to display, to report or to send a text, so the identifier should name that text, such as a message, a label, an error or a response.
 says         # The verb may mean to word, to display, to report or to send a text, so the identifier should name that text, such as a message, a label, an error or a response.
@@ -49,11 +49,11 @@ tells        # The verb may mean to notify, to respond, to report or to send, so
 =alone       # The word may mean single, isolated, unchanged or without the rest, so the identifier should name which of these it is, such as single, only, bare or standalone.
 =near        # The word may mean close in distance, in time or in value, so the identifier should name the measure and its limit, such as a distance, a tolerance or a threshold.
 =wants       # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
-want         # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
-wanted       # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
+want allow local  # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
+wanted allow local  # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
 wanting      # The word may mean an expected value, a request, a dependency, a selection or a missing item, so the identifier should name which of these it is, such as expected, target, requires, selected or missing.
-=follow      # The verb may mean to come after, to track, to obey, to subscribe or to resolve a link, so the identifier should name which of these it is, such as next, watch, comply, subscribe or resolve.
-=follows     # The verb may mean to come after, to track, to obey, to subscribe or to resolve a link, so the identifier should name which of these it is, such as next, watch, comply, subscribe or resolve.
+=follow allow field  # The verb may mean to come after, to track, to obey, to subscribe or to resolve a link, so the identifier should name which of these it is, such as next, watch, comply, subscribe or resolve.
+=follows allow local  # The verb may mean to come after, to track, to obey, to subscribe or to resolve a link, so the identifier should name which of these it is, such as next, watch, comply, subscribe or resolve.
 =piece       # The word may mean a chunk, a part, a stage, a share or a term, so the identifier should name what the part is, such as a chunk, a row, a stage or a term.
 =pieces      # The word may mean chunks, parts, stages, shares or terms, so the identifier should name what the parts are, such as chunks, rows, stages or terms.
 bring        # The verb may mean to fetch, to load, to import, to move or to cause, so the identifier should name which of these it is, such as fetch, load, import or move.

@@ -16,6 +16,7 @@ macro_rules! regex {
 }
 
 mod code;
+mod context;
 mod docs;
 mod lex;
 mod patterns;
@@ -112,7 +113,8 @@ pub fn check(
     options: &walk::Options,
 ) -> Result<Output, String> {
     let suffixes = |kind| kinds.iter().find(|k| k.0 == kind).map(|k| &k.1);
-    let identifiers = suffixes(Kind::Identifiers).map(|s| (code::Check::new(ruleset, options), s));
+    let identifiers =
+        suffixes(Kind::Identifiers).map(|s| code::Check::new(ruleset, options).map(|c| (c, s))).transpose()?;
     let docs = suffixes(Kind::Docs).map(|s| docs::Check::new(ruleset).map(|c| (c, s))).transpose()?;
     let strings = suffixes(Kind::Strings).map(|s| strings::Check::new(ruleset).map(|c| (c, s))).transpose()?;
     // The walk picks a file where any kind does, so it walks the suffixes of every kind.

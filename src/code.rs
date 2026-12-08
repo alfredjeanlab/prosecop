@@ -2,12 +2,14 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use crate::context::{Context, Contexts};
 use crate::lex::{self, Lang, Token};
 use crate::rules::Ruleset;
 use crate::walk::Options;
 use crate::{Lines, Output};
 
-/// Where a forbidden word is allowed: under the path prefixes in `paths` and inside the compounds in `compounds`.
+/// Where a forbidden word is allowed: under the path prefixes in `paths`, inside the compounds in `compounds` and in
+/// the contexts in `contexts`.
 ///
 /// A word written `=word` in the list is `exact`, which means that a name of more than one word may have it,
 /// such as `bytes_shown`.
@@ -15,16 +17,19 @@ use crate::{Lines, Output};
 struct Scope {
     paths: Vec<String>,
     compounds: Vec<Vec<String>>,
+    contexts: Vec<Context>,
     exact: bool,
     reason: String,
 }
 
 impl Scope {
-    /// Whether the word at `index` of the identifier split into `parts` is allowed in the file at `path`.
+    /// Whether the word at `index` of the identifier split into `parts` is allowed in `context` of the file at `path`.
     ///
     /// The `parts` of a file name include the words of its extension, so `stem_len` is the count of the words before it.
-    fn allows(&self, path: &str, parts: &[String], index: usize, stem_len: usize) -> bool {
+    /// A file name has no context.
+    fn allows(&self, path: &str, parts: &[String], index: usize, stem_len: usize, context: Option<Context>) -> bool {
         self.exact && stem_len != 1
+            || context.is_some_and(|c| self.contexts.contains(&c))
             || self.paths.iter().any(|p| path.starts_with(p.as_str()))
             || self.compounds.iter().any(|compound| {
                 let first = index.saturating_sub(compound.len() - 1);
@@ -43,9 +48,11 @@ impl Forbidden {
     /// The words of the word list `text`, with the words of `forbid` added, then the words of `allow` taken out.
     ///
     /// An entry of `allow` with an underscore, such as `held_kib`, is a compound that allows each word inside it.
-    fn parse(text: &str, forbid: &[String], allow: &[String]) -> Forbidden {
+    /// In the word list, an entry of `allow` without an underscore is a context, such as `local`, and `file` names
+    /// the word list where an entry is neither.
+    fn parse(text: &str, file: &str, forbid: &[String], allow: &[String]) -> Result<Forbidden, String> {
         let mut scopes = HashMap::new();
-        for line in text.lines() {
+        for (n, line) in text.lines().enumerate() {
             let (body, reason) = line.split_once('#').unwrap_or((line, ""));
             let mut tokens = body.split_whitespace();
             let Some(word) = tokens.next() else { continue };
@@ -56,8 +63,15 @@ impl Forbidden {
                 match token {
                     "except" | "allow" => target = Some(token == "except"),
                     path if target == Some(true) => scope.paths.push(path.to_string()),
-                    compound if target == Some(false) => {
+                    compound if target == Some(false) && compound.contains('_') => {
                         scope.compounds.push(compound.to_lowercase().split('_').map(String::from).collect())
+                    }
+                    context if target == Some(false) => {
+                        scope.contexts.push(Context::of_word(context).ok_or_else(|| {
+                            let contexts: Vec<&str> = Context::ALLOWED.iter().map(|(w, _)| *w).collect();
+                            let contexts = contexts.join(", ");
+                            format!("{file}:{}: `{context}` is not a context, which is one of {contexts}", n + 1)
+                        })?)
                     }
                     _ => {}
                 }
@@ -87,7 +101,7 @@ impl Forbidden {
                 buckets[bucket].push(word.clone());
             }
         }
-        Forbidden { scopes, buckets }
+        Ok(Forbidden { scopes, buckets })
     }
 
     /// The bucket of the words that start with the first two letters of `word`.
@@ -135,10 +149,10 @@ fn words<'a>(name: &'a [u8], mut f: impl FnMut(&'a [u8]) -> bool) -> bool {
     false
 }
 
-/// An identifier that has a forbidden word, by its line, its name and the macros whose invocations enclose it.
+/// An identifier that has a forbidden word, by its line, name, context and the macros whose invocations enclose it.
 ///
 /// The macros are listed only after `fn` outside a test, since a macro that another file defines may make a test.
-type Ident = (usize, String, Option<Vec<String>>);
+type Ident = (usize, String, Context, Option<Vec<String>>);
 
 /// What one file contributes to the report.
 #[derive(Default)]
@@ -158,24 +172,28 @@ fn scan(path: &str, text: &str, forbidden: &Forbidden) -> Scan {
     let keyword = if lang == Lang::Python { "def" } else { "fn" };
     let mut idents = Vec::new();
     let (mut after_test, mut previous) = (false, false);
-    lex::tokens(text, lang, |token| match token {
-        Token::Test => after_test = true,
-        Token::Str(..) | Token::CfgTest | Token::Punct(_) => {}
-        Token::Ident(start, end) => {
-            let ident = &text[start..end];
-            let exempt = previous && if lang == Lang::Python { ident.starts_with("test") } else { after_test };
-            if !exempt && words(ident.as_bytes(), |w| forbidden.has(w)) {
-                idents.push((start, ident, previous && lang != Lang::Python));
+    let mut contexts = Contexts::new(text, lang);
+    lex::tokens(text, lang, |token| {
+        let context = contexts.next(&token);
+        match token {
+            Token::Test => after_test = true,
+            Token::Str(..) | Token::CfgTest | Token::Punct(..) => {}
+            Token::Ident(start, end) => {
+                let ident = &text[start..end];
+                let exempt = previous && if lang == Lang::Python { ident.starts_with("test") } else { after_test };
+                if let Some(context) = context.filter(|_| !exempt && words(ident.as_bytes(), |w| forbidden.has(w))) {
+                    idents.push((start, ident, context, previous && lang != Lang::Python));
+                }
+                after_test &= !exempt;
+                previous = ident == keyword;
             }
-            after_test &= !exempt;
-            previous = ident == keyword;
         }
     });
     let mut lines = Lines::new(text);
     let idents = idents
         .into_iter()
-        .map(|(offset, name, after_fn)| {
-            (lines.at(offset), name.to_string(), after_fn.then(|| invocations(text, offset)))
+        .map(|(offset, name, context, after_fn)| {
+            (lines.at(offset), name.to_string(), context, after_fn.then(|| invocations(text, offset)))
         })
         .collect();
     let macros = if lang == Lang::Rust { test_macros(text) } else { Vec::new() };
@@ -239,10 +257,10 @@ pub struct Check {
 
 impl Check {
     /// The check of the word list of `ruleset`, with the words of `--forbid` and `--allow` of `options`.
-    pub fn new(ruleset: &Ruleset, options: &Options) -> Check {
+    pub fn new(ruleset: &Ruleset, options: &Options) -> Result<Check, String> {
         let list = ruleset.identifiers.as_deref().unwrap_or_default();
-        let forbidden = Forbidden::parse(list, &options.forbid, &options.allow);
-        Check { name: ruleset.name.clone(), advice: ruleset.identifiers_advice.clone(), forbidden }
+        let forbidden = Forbidden::parse(list, "identifiers.txt", &options.forbid, &options.allow)?;
+        Ok(Check { name: ruleset.name.clone(), advice: ruleset.identifiers_advice.clone(), forbidden })
     }
 
     /// Whether a file named `name` is read, which is where the lexer reads its language or it may have a shebang.
@@ -266,11 +284,12 @@ impl Check {
             if !scan.lexed {
                 parts.pop();
             }
-            let idents = scan.idents.iter().filter(|(_, _, invoked)| {
+            let idents = scan.idents.iter().filter(|(_, _, _, invoked)| {
                 !invoked.as_ref().is_some_and(|names| names.iter().any(|m| macros.contains(m.as_str())))
             });
-            let names = parts.into_iter().map(|p| (1, p)).chain(idents.map(|(l, n, _)| (*l, n.as_str())));
-            for (line, name) in names {
+            let names = parts.into_iter().map(|p| (1, p, None));
+            let names = names.chain(idents.map(|(l, n, c, _)| (*l, n.as_str(), Some(*c))));
+            for (line, name, context) in names {
                 let mut lowered = Vec::new();
                 words(name.as_bytes(), |w| {
                     lowered.push(String::from_utf8_lossy(w).to_lowercase());
@@ -284,7 +303,7 @@ impl Check {
                 });
                 for (index, word) in lowered.iter().enumerate() {
                     if let Some(scope) = forbidden.scopes.get(word)
-                        && !scope.allows(path, &lowered, index, stem_len)
+                        && !scope.allows(path, &lowered, index, stem_len, context)
                     {
                         out.stdout += &format!("{path}:{line}: {word} in {name}\n");
                         found.insert(word.as_str().to_owned());

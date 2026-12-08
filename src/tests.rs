@@ -550,3 +550,145 @@ fn strings_prints_the_advice_of_each_rule_found_and_the_strings_advice() {
     assert!(out.failed && out.stderr.starts_with("Strings of claude@5 found:\n  pronoun opener: Start with"));
     assert!(out.stderr.contains("decide who reads it"), "{}", out.stderr);
 }
+
+/// The context of each identifier of `text` that has a word of `told`, `held`, `kept` or `given`, as `name=context`.
+fn contexts(path: &str, text: &str) -> Vec<String> {
+    let lang = crate::lex::Lang::of_name(path).unwrap();
+    let mut contexts = crate::context::Contexts::new(text, lang);
+    let mut found = Vec::new();
+    crate::lex::tokens(text, lang, |token| {
+        let context = contexts.next(&token);
+        if let crate::lex::Token::Ident(start, end) = token
+            && ["told", "held", "kept", "given"].iter().any(|w| text[start..end].to_lowercase().contains(w))
+        {
+            found.push(format!("{}={}", &text[start..end], context.map_or("-".into(), |c| format!("{c:?}"))));
+        }
+    });
+    found
+}
+
+#[test]
+fn code_finds_the_context_of_each_identifier_in_rust() {
+    let text = "use std::held;\nstruct Held { pub kept: u8, f: fn(u8) -> u8 }\nenum E { Told, Given { kept: u8 } }\n\
+                impl X {\n    fn held(&self, given: u8) -> Kept {\n        let told = self.kept + Self::held();\n\
+                        let x = X { kept: 1, told };\n        held(told)\n    }\n}\nconst HELD: u8 = 1;\n";
+    let expected = [
+        "held=-",
+        "Held=Type",
+        "kept=Field",
+        "Told=Other",
+        "Given=Other",
+        "kept=Field",
+        "held=Function",
+        "given=Local",
+        "Kept=-",
+        "told=Local",
+        "kept=-",
+        "held=-",
+        "kept=-",
+        "told=Local",
+        "held=Function",
+        "told=Local",
+        "HELD=Other",
+    ];
+    assert_eq!(contexts("a.rs", text), expected);
+}
+
+#[test]
+fn code_finds_the_context_of_each_identifier_in_python() {
+    let text = [
+        "import held",
+        "class Held(Base):",
+        "    kept = 1",
+        "    given: int",
+        "",
+        "    def told(self, given):",
+        "        self.held = [given,",
+        "    1]",
+        "        self.kept: int = self.told()",
+        "",
+        "    @property",
+        "    def kept_count(self): return 1",
+        "    told_count = 2",
+        "held = 2",
+    ];
+    let text = text.join("\n");
+    let expected = [
+        "held=Other",
+        "Held=Type",
+        "kept=Field",
+        "given=Field",
+        "told=Function",
+        "given=Local",
+        "held=Field",
+        "given=Local",
+        "kept=Field",
+        "told=-",
+        "kept_count=Function",
+        "told_count=Field",
+        "held=Other",
+    ];
+    assert_eq!(contexts("a.py", &text), expected);
+}
+
+#[test]
+fn code_finds_the_context_of_each_identifier_in_a_script() {
+    let text = "class Held extends Base {\n  kept = 1;\n  private given: number;\n  #told;\n\
+                  told(given: string) { this.held = given; return this.kept; }\n}\n\
+                function held(kept) { const given = 1; }\ninterface I { held: string; kept(): void }\n";
+    let expected = [
+        "Held=Type",
+        "kept=Field",
+        "given=Field",
+        "told=Field",
+        "told=Function",
+        "given=Local",
+        "held=Field",
+        "given=Local",
+        "kept=-",
+        "held=Function",
+        "kept=Local",
+        "given=Local",
+        "held=Field",
+        "kept=Function",
+    ];
+    assert_eq!(contexts("a.ts", text), expected);
+}
+
+#[test]
+fn code_finds_the_context_of_each_identifier_in_c() {
+    let text = "typedef struct { int held; char kept[4]; void (*told)(int given); } Held;\n\
+                struct told { unsigned given : 3; };\nstatic int held(int kept) { int given = 1; return p->held; }\n\
+                enum { HELD = 2 };\n";
+    let expected = [
+        "held=Field",
+        "kept=Field",
+        "told=Field",
+        "given=Local",
+        "Held=Type",
+        "told=Type",
+        "given=Field",
+        "held=Function",
+        "kept=Local",
+        "given=Local",
+        "held=-",
+        "HELD=Other",
+    ];
+    assert_eq!(contexts("a.c", text), expected);
+}
+
+#[test]
+fn code_allows_a_word_in_the_contexts_that_its_entry_names() {
+    let text = "struct Kept { kept: u8 }\nfn kept(kept_count: u8) {\n    let kept = kept_count;\n    x.kept();\n}\n";
+    let tree = Tree::new(&[("a/a.rs", text)]);
+    let rules = tree.0.join("rules/house");
+    std::fs::create_dir_all(&rules).unwrap();
+    std::fs::write(rules.join("identifiers.txt"), "kept allow local field  # a vague participle\n").unwrap();
+    let out = tree.run(&[rules.to_str().unwrap(), "a"]);
+    assert_eq!(out.stdout, "a/a.rs:1: kept in Kept\na/a.rs:2: kept in kept\n");
+    std::fs::write(rules.join("identifiers.txt"), "kept allow locla  # a vague participle\n").unwrap();
+    let error = tree.try_run(&[rules.to_str().unwrap(), "a"]).err().unwrap();
+    assert!(
+        error.contains("identifiers.txt:1: `locla` is not a context, which is one of local, function, type, field")
+    );
+}

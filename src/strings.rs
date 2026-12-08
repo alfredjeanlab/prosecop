@@ -101,19 +101,20 @@ fn check(rules: &'static Rules, path: &str, text: &str) -> Vec<Found> {
     let (mut depth, mut test_depth, mut attribute) = (0usize, None, false);
     lex::tokens(text, lang, |token| match token {
         Token::Test | Token::CfgTest => attribute |= test_depth.is_none(),
-        Token::Punct(b'{') => {
+        Token::Punct(b'{', _) => {
             if std::mem::take(&mut attribute) {
                 test_depth = Some(depth);
             }
             depth += 1;
         }
-        Token::Punct(b'}') => {
+        Token::Punct(b'}', _) => {
             depth = depth.saturating_sub(1);
             if test_depth == Some(depth) {
                 test_depth = None;
             }
         }
-        Token::Punct(_) => attribute = false,
+        Token::Punct(b';', _) => attribute = false,
+        Token::Punct(..) => {}
         Token::Str(start, end) if !attribute && test_depth.is_none() => literals.push((start, end)),
         Token::Str(..) | Token::Ident(..) => {}
     });
