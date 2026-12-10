@@ -12,7 +12,7 @@ include = ["/src", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE-*"]
 
 [dependencies]
 aho-corasick = "1"
-fancy-regex = "0.14"
+fancy-regex = "0.21"
 ignore = "0.4"
 memchr = "2"
 regex = "1"
