@@ -121,7 +121,7 @@ fn head(s: &str) -> String {
 /// - A line before the last that ends with a short word after a comma, a semicolon or a full stop parts the word from
 ///   the clause that it starts. A short word has at most three letters or is one of [`DANGLING_WORDS`].
 ///
-/// A paragraph with a line of a doctest is not checked, because the output of an example is not wrapped.
+/// A paragraph with a doctest is not checked so that its output keeps its own line breaks.
 fn wrapping(lines: &[(usize, &str)], found: &mut Vec<Found>) {
     if lines.iter().any(|line| line.1.starts_with(">>>")) {
         return;

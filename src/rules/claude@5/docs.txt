@@ -62,6 +62,14 @@ markdown = true
 pattern = ,\s+which\s+(?:is|are|was|were)\s+(?!not\b|never\b|no\b|only\b)(?:[a-z]+\s+)?[a-z]+(?:[.;!?]|$)
 advice = Put the fact on the noun, as in "the stable -o json" for "-o json, which is stable".
 
+# A reason after a comma that says what is not so, as in "It is underlined only under the pointer, because its color
+# does not change there". A reason without a comma is part of the statement, and one about "it" says what the item is.
+[negative because]
+verdict = reject
+markdown = true
+pattern = (?i),\s+because\s+(?!it\b)[^.;:!?]{0,40}?\b(?:does|do|did|is|are|was|were|can|cannot|will|would|could|has|have)\s+not\b
+advice = Delete the reason where the doc is complete without it, as in "It is underlined only under the pointer." Otherwise, state the reason as what is true rather than what is not.
+
 # The rules of docs alone.
 
 [banned word]

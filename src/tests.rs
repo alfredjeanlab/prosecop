@@ -177,6 +177,7 @@ fn docs_finds_each_rule_by_pattern() {
         ("It is beside the point.", "banned word"),
         ("The row's owner's map.", "possessive chain"),
         ("Whether `code` is one of `codes`, which are sorted.", "short which"),
+        ("It is underlined only under the pointer, because its color does not change there.", "negative because"),
     ];
     for (doc, rule) in cases {
         let found = docs("x.rs", &format!("/// {doc}\nfn f() {{}}\n"));
@@ -187,6 +188,8 @@ fn docs_finds_each_rule_by_pattern() {
     assert!(docs("x.rs", "/// A made-up name.\nfn f() {}\n").is_empty());
     assert!(docs("x.rs", "/// The mean, which is only indicative.\nfn f() {}\n").is_empty());
     assert!(docs("x.rs", "/// A join, which is not text.\nfn f() {}\n").is_empty());
+    assert!(docs("x.rs", "/// Copy them out because cache mounts do not persist.\nfn f() {}\n").is_empty());
+    assert!(docs("x.rs", "/// Whether it is required, because it is not optional.\nfn f() {}\n").is_empty());
 }
 
 #[test]
