@@ -23,7 +23,9 @@ pub struct Options {
     pub paths: Vec<String>,
     /// The globs of `--exclude`.
     pub excludes: Vec<String>,
-    /// The suffixes of `--ext`, each with its dot, or `None` for every suffix that a check reads.
+    /// The suffixes of `--ext`, or `None` for every suffix that a check reads.
+    ///
+    /// Each suffix has its dot, except a file name such as `Dockerfile`, which picks files by name.
     pub suffixes: Option<Vec<String>>,
     /// The words of `--forbid`, which an identifier may not have.
     pub forbid: Vec<String>,
@@ -53,7 +55,9 @@ impl Options {
             list.extend(value.split(',').map(str::trim).filter(|v| !v.is_empty()).map(String::from));
         }
         for suffix in options.suffixes.iter_mut().flatten() {
-            *suffix = format!(".{}", suffix.trim_start_matches('.'));
+            if Lang::of_name(suffix).is_none() {
+                *suffix = format!(".{}", suffix.trim_start_matches('.'));
+            }
         }
         Ok(options)
     }
@@ -71,9 +75,19 @@ impl Options {
     }
 }
 
-/// Whether the files of `suffix`, such as `.rs`, are of a language that `reads`.
+/// Whether the files of `suffix`, such as `.rs` or `Dockerfile`, are of a language that `reads`.
 pub fn reads_suffix(suffix: &str, reads: fn(Lang) -> bool) -> bool {
-    Lang::of_name(&format!("x{suffix}")).is_some_and(reads)
+    let name = if suffix.starts_with('.') { format!("x{suffix}") } else { suffix.to_string() };
+    Lang::of_name(&name).is_some_and(reads)
+}
+
+/// Whether the file at `path` has `suffix`, or is named `suffix` with or without a suffix of its own.
+pub fn has_suffix(path: &str, suffix: &str) -> bool {
+    if suffix.starts_with('.') {
+        return path.ends_with(suffix);
+    }
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.strip_prefix(suffix).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
 /// The directory that a check runs from, which is the current directory outside of tests.
@@ -99,7 +113,7 @@ impl Root {
     /// - A walk skips what `.gitignore` covers and what an `--exclude` glob matches, but a path named in `options`
     ///   is walked even so, as by ripgrep.
     /// - An `--exclude` glob is matched against the path from the root.
-    /// - A `--ext` keeps the files of its suffixes.
+    /// - A `--ext` keeps the files of its suffixes and names.
     /// - A file is reported by the path that it was reached through, so a path outside the root keeps its `..` or
     ///   its leading `/`.
     pub fn walk<R: Send>(
@@ -112,7 +126,7 @@ impl Root {
         if paths.is_empty() {
             paths.push(".".into());
         }
-        let picked = |path: &str| suffixes.as_ref().is_none_or(|s| s.iter().any(|s| path.ends_with(s.as_str())));
+        let picked = |path: &str| suffixes.as_ref().is_none_or(|s| s.iter().any(|s| has_suffix(path, s)));
         let roots: Vec<PathBuf> = paths.iter().map(|p| self.path.join(p)).collect();
         let mut found = Vec::new();
         // A few files are checked on this thread, since starting the walker's threads takes longer.

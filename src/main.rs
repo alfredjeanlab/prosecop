@@ -133,7 +133,7 @@ pub fn check(
     let results = root.walk(&walked, |path, buffer| {
         let name = path.rsplit('/').next().unwrap_or(path);
         let lang = lex::Lang::of_name(name);
-        let picks = |s: &Option<Vec<String>>| s.as_ref().is_none_or(|s| s.iter().any(|s| path.ends_with(s.as_str())));
+        let picks = |s: &Option<Vec<String>>| s.as_ref().is_none_or(|s| s.iter().any(|s| walk::has_suffix(path, s)));
         let code = identifiers.as_ref().filter(|c| picks(c.1)).map(|c| (&c.0, code::Check::opens(name)));
         let docs = docs.as_ref().filter(|c| picks(c.1) && lang.is_some_and(docs::reads)).map(|c| &c.0);
         let strings = strings.as_ref().filter(|c| picks(c.1) && lang.is_some_and(strings::reads)).map(|c| &c.0);

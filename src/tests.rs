@@ -229,6 +229,19 @@ fn docs_lists_files_by_suffix_outside_excludes_and_skips_suffixes_that_match_not
 }
 
 #[test]
+fn docs_lists_files_by_a_name_in_ext() {
+    let bad = "# It shows what is typed.\nFROM x\n";
+    let files =
+        [("Dockerfile", bad), ("deploy/Dockerfile.dev", bad), ("NotDockerfile", bad), ("a.rs", "/// One. Two.\n")];
+    let tree = Tree::new(&files);
+    let out = tree.run(&["claude@5/docs.txt", "--ext", "Dockerfile"]);
+    let paths: Vec<&str> = out.stdout.lines().map(|l| l.split(':').next().unwrap()).collect();
+    assert_eq!(paths, ["Dockerfile", "deploy/Dockerfile.dev"]);
+    let error = tree.try_run(&["claude@5/strings.txt", "--ext", "Dockerfile"]).err().unwrap();
+    assert!(error.contains("cannot read Dockerfile"));
+}
+
+#[test]
 fn each_kind_rejects_an_unknown_option_and_a_suffix_it_cannot_read() {
     let tree = Tree::new(&[]);
     let error = |args: &[&str]| tree.try_run(args).err().unwrap();
