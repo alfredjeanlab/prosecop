@@ -7,7 +7,7 @@
 #   - `markdown`: `true` where Markdown, plain text and the comments of Makefiles, Dockerfiles and TOML files are
 #     checked for the rule, not only docs. It is `false` by default.
 #   - `pattern`: the regular expression of a match, which may have negative lookaheads.
-#   - `advice`: what to do about a match, which the check of strings prints once for each rule that it finds.
+#   - `advice`: what to do about a match, which a check prints once for each rule that it finds.
 # - A VALUE in double quotes is the text between them, which keeps its spaces at either end.
 #
 # A pattern matches a whole paragraph, whose lines are joined and whose runs of whitespace are each one space:
@@ -53,6 +53,14 @@ pattern = (?i)\b(?:what\s+is|is\s+what)\b
 verdict = reject
 markdown = true
 pattern = (?i)\b(?:[a-z]+ed|wrote|took|made|ran|found|held|kept|sent|built|told|gave|saw|chose|left|read|set|put)\s+(?:a|an|the|each|every|one|some)\s+(?!whole\b|rest\b)[a-z]+\s+of\s+it\b
+
+# A "which" clause of a word or two that ends a sentence, as in "one of `codes`, which are sorted", whose fact
+# belongs on the noun. A negation and an "only" are left alone because they do not fit before the noun.
+[short which]
+verdict = reject
+markdown = true
+pattern = ,\s+which\s+(?:is|are|was|were)\s+(?!not\b|never\b|no\b|only\b)(?:[a-z]+\s+)?[a-z]+(?:[.;!?]|$)
+advice = Put the fact on the noun, as in "the stable -o json" for "-o json, which is stable".
 
 # The rules of docs alone.
 

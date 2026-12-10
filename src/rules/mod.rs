@@ -110,7 +110,10 @@ pub fn resolve(arg: &str) -> Result<(Ruleset, Option<Kind>), String> {
     let (name, file) = arg.split_once('/').map_or((arg, None), |(n, f)| (n, Some(f)));
     let Some((name, files)) = BUILT_IN.iter().find(|(n, _)| *n == name) else {
         let names: Vec<&str> = BUILT_IN.iter().map(|(n, _)| *n).collect();
-        return Err(format!("{arg} is neither a built-in ruleset, which are {}, nor a path", names.join(", ")));
+        return Err(format!(
+            "{arg} is not a built-in ruleset or a path.\n\nBuilt-in rulesets:\n  {}",
+            names.join("\n  ")
+        ));
     };
     let kind = file.map(|f| kind_of(arg, Path::new(f))).transpose()?;
     let text = |file: &str| files.iter().find(|(f, _)| *f == file).map(|(_, text)| text.to_string());

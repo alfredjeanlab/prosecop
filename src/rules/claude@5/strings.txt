@@ -3,10 +3,11 @@
 # A message is terse and often built from fragments, so these rules are narrower than those of docs. Each rejects
 # only a shape that a sound message does not take, and each says what to write instead.
 
-# A relative clause whose subject is something new, as in "U+00E9, which a click copies".
+# A relative clause whose subject is something new, as in "U+00E9, which a click copies" or "a crate, which nothing
+# depends on".
 [which subject]
 verdict = reject
-pattern = ,\s+which\s+(?:(?:a|an|the|this|that|these|those|its|their|one|each|every|some|any|it|they|you|we)\s|X\b|[A-Z][A-Za-z]+\s+[a-z]|[a-z]+\s+(?:does|do|did|may|might|must|can|cannot|will|would|could|should)\s+not\b)
+pattern = ,\s+which\s+(?:(?:a|an|the|this|that|these|those|its|their|one|each|every|some|any|it|they|you|we|no|nothing|neither)\s|none\s+of\s|X\b|[A-Z][A-Za-z]+\s+[a-z]|[a-z]+\s+(?:does|do|did|may|might|must|can|cannot|will|would|could|should)\s+not\b)
 advice = Say it directly, as in "because `c` narrows it" or "but `x` might not", since a clause with a new subject is read twice.
 
 # A clause that only sets up a "which" that says the point, as in "`x` is a list, which may not be called".
@@ -14,6 +15,13 @@ advice = Say it directly, as in "because `c` narrows it" or "but `x` might not",
 verdict = reject
 pattern = \b(?:is|are)\s+[^,]{1,80},\s+which\s+(?:is|are|may|might)\s+not\b
 advice = Say the point alone, as in "a list may not be called" for "`x` is a list, which may not be called".
+
+# A "which" clause inside a sentence that goes on after it, as in "the binary crate, which nothing depends on, and
+# builds" or "neither a ruleset, which are X, nor a path".
+[interrupting which]
+verdict = reject
+pattern = ,\s+which\s+[^,.;:!?]{1,60},\s+(?:and|or|nor|but)\b
+advice = Put the fact on the noun or in a sentence of its own, as in "a binary crate without dependencies" for "the binary crate, which nothing depends on,".
 
 # A negation put on the noun, as in "2**63 is no int64" or "sets no field".
 [noun negation]

@@ -176,6 +176,7 @@ fn docs_finds_each_rule_by_pattern() {
         ("It joined a file of it.", "verbed of it"),
         ("It is beside the point.", "banned word"),
         ("The row's owner's map.", "possessive chain"),
+        ("Whether `code` is one of `codes`, which are sorted.", "short which"),
     ];
     for (doc, rule) in cases {
         let found = docs("x.rs", &format!("/// {doc}\nfn f() {{}}\n"));
@@ -184,6 +185,18 @@ fn docs_finds_each_rule_by_pattern() {
     assert_eq!(docs("x.rs", "/// One.\n///\n/// The key: name of it.\nfn f() {}\n"), ["3: warn: colon fragment"]);
     assert_eq!(docs("x.rs", "/// It is made here.\nfn f() {}\n"), ["1: reject: banned word"]);
     assert!(docs("x.rs", "/// A made-up name.\nfn f() {}\n").is_empty());
+    assert!(docs("x.rs", "/// The mean, which is only indicative.\nfn f() {}\n").is_empty());
+    assert!(docs("x.rs", "/// A join, which is not text.\nfn f() {}\n").is_empty());
+}
+
+#[test]
+fn docs_prints_the_advice_of_a_rule_found_once() {
+    let tree = Tree::new(&[("x.rs", "/// A `-o`, which is stable.\n///\n/// A `-p`, which is stable.\nfn f() {}\n")]);
+    let out = tree.run(&["claude@5/docs.txt", tree.0.join("x.rs").to_str().unwrap()]);
+    assert!(out.stderr.starts_with("Docs of claude@5 found:\n  short which: Put the fact on the noun"));
+    assert_eq!(out.stderr.matches("short which").count(), 1);
+    let tree = Tree::new(&[("x.rs", "/// The row's owner's map.\nfn f() {}\n")]);
+    assert!(tree.run(&["claude@5/docs.txt", tree.0.join("x.rs").to_str().unwrap()]).stderr.is_empty());
 }
 
 #[test]
@@ -248,7 +261,7 @@ fn the_first_argument_names_a_built_in_ruleset_or_a_path_and_may_pick_one_kind()
     let docs = rules.join("docs.txt");
     assert!(tree.try_run(&[docs.to_str().unwrap()]).err().unwrap().contains("has no docs.txt"));
     let error = |args: &[&str]| tree.try_run(args).err().unwrap();
-    assert!(error(&["claude@9"]).contains("neither a built-in ruleset, which are claude@5, nor a path"));
+    assert!(error(&["claude@9"]).contains("is not a built-in ruleset or a path.\n\nBuilt-in rulesets:\n  claude@5"));
     let kinds = "a rules file is identifiers.txt, docs.txt or strings.txt";
     assert!(error(&["claude@5/messages.txt"]).contains(kinds));
     assert!(error(&["claude@5/messages"]).contains(kinds));
@@ -475,6 +488,9 @@ fn strings_finds_each_rule_in_a_message_and_stays_silent_on_a_sound_one() {
         ("the lists must all have one length, which `{text}` might not", &["which subject"]),
         ("a `skip` may not name `{arch}`, which pycc does not compile for", &["which subject"]),
         ("`{n}` is a list, which may not be called", &["restated which"]),
+        ("a `with` block runs as a function, which no `return` may leave", &["which subject"]),
+        ("the binary crate, which nothing depends on, and builds", &["which subject", "interrupting which"]),
+        ("{arg} is neither a ruleset, which are {}, nor a path", &["interrupting which"]),
         ("2**63 is no int64", &["noun negation"]),
         ("`object.__init__` sets no field", &["noun negation"]),
         ("There is no name here to rename", &["noun negation", "pronoun opener"]),

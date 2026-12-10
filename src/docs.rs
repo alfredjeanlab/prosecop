@@ -7,6 +7,8 @@
 //! comments of Makefiles, Dockerfiles and TOML files are checked for house style. A paragraph of any of them is
 //! checked for where its lines break too. A warning never rejects.
 
+use std::collections::BTreeSet;
+
 use crate::lex::Lang;
 use crate::patterns::{Found, Paragraph, Rules, list_item, paragraphs};
 use crate::python::docstrings;
@@ -332,14 +334,14 @@ fn check_rust(rules: &'static Rules, text: &str) -> Vec<Found> {
     found
 }
 
-/// The lines that report each broken rule of the file at `path`, and whether one of them rejects it.
-fn check(rules: &'static Rules, path: &str, text: &str) -> (String, bool) {
+/// The report of the file at `path`.
+fn check(rules: &'static Rules, path: &str, text: &str) -> FileReport {
     let mut found = match Lang::of_name(path.rsplit('/').next().unwrap_or(path)) {
         Some(Lang::Python) => check_python(rules, text),
         Some(Lang::Prose) => check_markdown(rules, text),
         Some(Lang::Rust) => check_rust(rules, text),
         Some(lang @ (Lang::Make | Lang::Docker | Lang::Toml)) => check_prose(rules, comments(text, lang)),
-        _ => return (String::new(), false),
+        _ => return FileReport::default(),
     };
     found.sort_by_key(|f| f.0);
     let mut out = String::new();
@@ -347,7 +349,15 @@ fn check(rules: &'static Rules, path: &str, text: &str) -> (String, bool) {
         let verdict = if *rejects { "reject" } else { "warn" };
         out.push_str(&format!("{path}:{line}: {verdict}: {rule}: {message}\n"));
     }
-    (out, found.iter().any(|f| f.3))
+    FileReport { lines: out, rules: found.iter().map(|f| f.1).collect(), rejects: found.iter().any(|f| f.3) }
+}
+
+/// The lines that report each broken rule of a file, the names of those rules, and whether one of them rejects it.
+#[derive(Default)]
+pub struct FileReport {
+    lines: String,
+    rules: BTreeSet<&'static str>,
+    rejects: bool,
 }
 
 /// Whether the docs of a file of `lang` are checked, which are its doc comments, docstrings, prose or comments.
@@ -358,24 +368,36 @@ pub fn reads(lang: Lang) -> bool {
 /// The check of docs against the rules of a ruleset's `docs.txt`.
 pub struct Check {
     rules: &'static Rules,
+    name: String,
 }
 
 impl Check {
     pub fn new(ruleset: &Ruleset) -> Result<Check, String> {
-        Ok(Check { rules: Rules::parse(ruleset.docs.as_deref().unwrap_or_default(), "docs.txt")? })
+        let rules = Rules::parse(ruleset.docs.as_deref().unwrap_or_default(), "docs.txt")?;
+        Ok(Check { rules, name: ruleset.name.clone() })
     }
 
-    /// The lines that report each broken rule of the file at `path` with `text`, and whether one of them rejects it.
-    pub fn file(&self, path: &str, text: &str) -> (String, bool) {
+    /// The report of the file at `path` with `text`.
+    pub fn file(&self, path: &str, text: &str) -> FileReport {
         check(self.rules, path, text)
     }
 
-    /// The report of the results of every file, in order of path.
-    pub fn finish<'a>(&self, results: impl Iterator<Item = &'a (String, bool)>) -> Output {
+    /// The report of every file, in order of path, then the advice of each rule found that has advice.
+    pub fn finish<'a>(&self, reports: impl Iterator<Item = &'a FileReport>) -> Output {
         let mut out = Output::default();
-        for (lines, rejects) in results {
-            out.stdout.push_str(lines);
-            out.failed |= rejects;
+        let mut names = BTreeSet::new();
+        for report in reports {
+            out.stdout.push_str(&report.lines);
+            out.failed |= report.rejects;
+            names.extend(report.rules.iter().copied());
+        }
+        let advice: Vec<(&str, &str)> =
+            names.into_iter().map(|name| (name, self.rules.advice(name))).filter(|(_, a)| !a.is_empty()).collect();
+        if !advice.is_empty() {
+            out.stderr += &format!("Docs of {} found:\n", self.name);
+            for (name, advice) in advice {
+                out.stderr += &format!("  {name}: {advice}\n");
+            }
         }
         out
     }
