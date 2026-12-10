@@ -266,6 +266,11 @@ fn the_first_argument_names_a_built_in_ruleset_or_a_path_and_may_pick_one_kind()
     assert!(error(&["claude@5/messages.txt"]).contains(kinds));
     assert!(error(&["claude@5/messages"]).contains(kinds));
     assert!(error(&["--ext", ".rs"]).starts_with("usage:"));
+    let version = format!("prosecop {}\n", env!("CARGO_PKG_VERSION"));
+    assert_eq!(tree.run(&["-V"]).stdout, version);
+    assert_eq!(tree.run(&["--version"]).stdout, version);
+    assert!(error(&["-x"]).starts_with("usage:"));
+    assert!(error(&["-V", "a"]).starts_with("usage:"));
 }
 
 #[test]

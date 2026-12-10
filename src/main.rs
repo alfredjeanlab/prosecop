@@ -68,13 +68,20 @@ impl<'a> Lines<'a> {
 /// The usage of the command line.
 pub const USAGE: &str = "usage: prosecop RULESET [--ext .rs,.py,...] [--exclude GLOB,...] [--forbid WORD,...] \
 [--allow WORD|COMPOUND,...] [PATH ...]
+       prosecop -V|--version
 RULESET is a built-in, such as claude@5, a directory of rules files, or one file of either, such as claude@5/docs.txt or claude@5/docs";
 
 /// Checks the files that `args` pick against the ruleset that the first of `args` names.
 ///
 /// Each kind of text that the ruleset has rules for is checked, or only the kind of the rules file that it names.
 pub fn run(root: &walk::Root, args: &[String]) -> Result<Output, String> {
-    let first = args.first().filter(|a| !a.starts_with("--")).ok_or(USAGE)?;
+    if let [flag] = args
+        && (flag == "-V" || flag == "--version")
+    {
+        let stdout = format!("prosecop {}\n", env!("CARGO_PKG_VERSION"));
+        return Ok(Output { stdout, ..Output::default() });
+    }
+    let first = args.first().filter(|a| !a.starts_with('-')).ok_or(USAGE)?;
     let (ruleset, picked) = rules::resolve(first)?;
     let options = walk::Options::parse(&args[1..])?;
     let words = !options.forbid.is_empty() || !options.allow.is_empty();
