@@ -1,5 +1,8 @@
-Replacing a forbidden word with a synonym does not fix it. Renaming `laid` to `made`, `held` or `handed` trades one vague verb for another.
+Replacing a forbidden word with a synonym does not fix it.
+Renaming `laid` to `made`, `held` or `handed` trades one vague verb for another.
+
 For each hit:
+
 - Name an identifier for what it contains: the noun of its abstraction, its type or its domain.
   Use a participle only for the result of an operation.
 - Read the hit's code, callers and type until you can say in one sentence what the value contains or what the function does.
@@ -7,4 +10,6 @@ For each hit:
 - Keep a local name short where its scope makes it clear, such as `groups`.
   Give a function or a field a name that does not repeat its context, such as `Run.elapsed_ms` rather than `Run.runtime_elapsed`.
 - One forbidden word can mean different things in different places: give each meaning its own name, and use it consistently.
-If you cannot say what a hit contains, you do not understand it well enough to rename it yet.
+
+If you don't know whether an identifier is a value, state or action, and what its value or state contains,
+you do not understand it well enough to rename it yet.

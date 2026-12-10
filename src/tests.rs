@@ -548,7 +548,7 @@ fn strings_prints_the_advice_of_each_rule_found_and_the_strings_advice() {
     let tree = Tree::new(&[("x.rs", "fn f() { g(\"It is not here\"); }\n")]);
     let out = tree.run(&["claude@5/strings"]);
     assert!(out.failed && out.stderr.starts_with("Strings of claude@5 found:\n  pronoun opener: Start with"));
-    assert!(out.stderr.contains("decide who reads it"), "{}", out.stderr);
+    assert!(out.stderr.contains("Consider who will read a message"), "{}", out.stderr);
 }
 
 /// The context of each identifier of `text` that has a word of `told`, `held`, `kept` or `given`, as `name=context`.
