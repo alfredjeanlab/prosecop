@@ -157,8 +157,8 @@ fn docs_checks_the_shape_of_a_rust_doc() {
     let long = "/// Line.\n///\n".repeat(20) + "fn f() {}\n";
     assert!(docs("x.rs", &long).is_empty());
     assert_eq!(docs("x.rs", "/// One. Two.\nfn f() {}\n"), ["1: reject: summary"]);
-    assert_eq!(docs("x.rs", "/// The test.\n#[test]\nfn f() {}\n"), ["1: reject: test doc"]);
-    assert_eq!(docs("tests/x.rs", "//! A test module.\n"), ["1: reject: test module doc"]);
+    assert_eq!(docs("x.rs", "/// The test.\n#[test]\nfn f() {}\n"), Vec::<String>::new());
+    assert!(docs("tests/x.rs", "//! A test module.\n").is_empty());
     let each = "/// One.\n///\n/// It reads each row and each column.\nfn f() {}\n";
     assert_eq!(docs("x.rs", each), ["3: reject: each chain"]);
     let words = "/// One.\n///\n/// It".to_string() + &" reads".repeat(30) + ".\nfn f() {}\n";
@@ -196,7 +196,7 @@ fn docs_checks_python_docstrings() {
     let wide = format!("def f():\n    \"\"\"{}.\"\"\"\n", "a".repeat(200));
     assert!(docs("pylib/python/x.py", &wide).is_empty());
     let test = "\"\"\"A test module.\"\"\"\n";
-    assert_eq!(docs("pylib/python/tests/test_x.py", test), ["1: reject: test module doc"]);
+    assert!(docs("pylib/python/tests/test_x.py", test).is_empty());
     let class = "class C:\n    x: int\n    \"\"\"It is what is given.\"\"\"\n\n    def f(self):\n        \
                  '''One.\n\n        Parameters:\n            v: what is it.\n\n        References:\n            \
                  What is.\n        '''\n";

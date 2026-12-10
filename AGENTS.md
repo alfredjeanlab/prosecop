@@ -39,5 +39,4 @@ Commit message must be one line (max 80 chars).
   - No counts of what the reader can already see, such as "all eight arms", which go wrong the moment one is added.
     A number that is the constraint stays.
   - A sentence is at most 30 words, and three or more cases, conditions or parts are a bulleted list.
-  - A test has no doc comment, because its name is the sentence.
   - An identifier names what it contains, such as `groups` or `group_count`, never a past-tense verb standing in for a noun.

@@ -48,8 +48,8 @@ fn doc_line(line: &str) -> Option<(char, &str)> {
     Some((kind, after.strip_prefix(' ').unwrap_or(after)))
 }
 
-/// A doc comment block, as its kind, the index of its first line, its text lines, the item and its attributes.
-type Block<'a> = (char, usize, Vec<&'a str>, &'a str, Vec<&'a str>);
+/// A doc comment block, as its kind, the index of its first line and its text lines.
+type Block<'a> = (char, usize, Vec<&'a str>);
 
 /// The line of `text` that starts at `at`, and the offset of the next line, as `str.split("\n")` splits them.
 fn line_at(text: &str, at: usize) -> Option<(&str, usize)> {
@@ -77,32 +77,13 @@ fn blocks(text: &str) -> Vec<Block<'_>> {
             at = next;
         }
         from = at;
-        let (mut attributes, mut depth, mut item) = (Vec::new(), 0i64, "");
-        while let Some((l, next)) = line_at(text, at) {
-            let stripped = strip(l);
-            if depth == 0 && !stripped.starts_with("#[") && !stripped.is_empty() && !stripped.starts_with("//") {
-                item = stripped;
-                break;
-            }
-            if stripped.starts_with("#[") || depth != 0 {
-                attributes.push(stripped);
-                depth += stripped.matches('[').count() as i64 - stripped.matches(']').count() as i64;
-            }
-            at = next;
-        }
-        found.push((kind, line, lines, item, attributes));
+        found.push((kind, line, lines));
     }
     found
 }
 
-fn classify(kind: char, item: &str, attributes: &[&str]) -> &'static str {
-    if kind == '!' {
-        return "module";
-    }
-    if attributes.iter().any(|a| regex!(r"#\[(?:[\w:]+::)?test\]").is_match(a)) && regex!(r"\bfn\b").is_match(item) {
-        return "test";
-    }
-    "item"
+fn classify(kind: char) -> &'static str {
+    if kind == '!' { "module" } else { "item" }
 }
 
 /// The sentences of `joined`, split as `(?<=[.!?])\s+(?=[A-Z\[("X0-9])` splits it.
@@ -235,19 +216,13 @@ fn sections(text: &[String]) -> Vec<(usize, String)> {
     lines
 }
 
-fn check_python(rules: &'static Rules, path: &str, source: &str) -> Vec<Found> {
+fn check_python(rules: &'static Rules, source: &str) -> Vec<Found> {
     let mut found = Vec::new();
-    let test_module = regex!(r"(^|/)(tests?/|test_[^/]*\.py$|tests\.py$)").is_match(path);
     let source_lines: Vec<&str> = source.split('\n').collect();
     for doc in docstrings(source, &source_lines) {
-        if doc.kind == '!' && test_module {
-            let message = "a test module may not have a module docstring".into();
-            found.push((doc.start + 1, "test module doc", message, true));
-            continue;
-        }
         let prose = sections(&doc.text);
         let lines: Vec<(usize, &str)> = prose.iter().map(|(k, line)| (doc.start + k + 1, line.as_str())).collect();
-        found.extend(check_block(rules, classify(doc.kind, "", &[]), &lines));
+        found.extend(check_block(rules, classify(doc.kind), &lines));
     }
     found
 }
@@ -349,18 +324,10 @@ fn check_prose<'a>(rules: &'static Rules, lines: impl IntoIterator<Item = (usize
     found
 }
 
-fn check_rust(rules: &'static Rules, path: &str, text: &str) -> Vec<Found> {
-    let test_module = format!("/{path}").contains("/tests/") || path.ends_with("tests.rs");
+fn check_rust(rules: &'static Rules, text: &str) -> Vec<Found> {
     let mut found = Vec::new();
-    for (kind, start, block, item, attributes) in blocks(text) {
-        if kind == '!' && test_module {
-            found.push((start + 1, "test module doc", "a test module may not have a module doc".into(), true));
-            continue;
-        }
-        match classify(kind, item, &attributes) {
-            "test" => found.push((start + 1, "test doc", "a #[test] function may not have a doc comment".into(), true)),
-            what => found.extend(check_block(rules, what, &(start + 1..).zip(block).collect::<Vec<_>>())),
-        }
+    for (kind, start, block) in blocks(text) {
+        found.extend(check_block(rules, classify(kind), &(start + 1..).zip(block).collect::<Vec<_>>()));
     }
     found
 }
@@ -368,9 +335,9 @@ fn check_rust(rules: &'static Rules, path: &str, text: &str) -> Vec<Found> {
 /// The lines that report each broken rule of the file at `path`, and whether one of them rejects it.
 fn check(rules: &'static Rules, path: &str, text: &str) -> (String, bool) {
     let mut found = match Lang::of_name(path.rsplit('/').next().unwrap_or(path)) {
-        Some(Lang::Python) => check_python(rules, path, text),
+        Some(Lang::Python) => check_python(rules, text),
         Some(Lang::Prose) => check_markdown(rules, text),
-        Some(Lang::Rust) => check_rust(rules, path, text),
+        Some(Lang::Rust) => check_rust(rules, text),
         Some(lang @ (Lang::Make | Lang::Docker | Lang::Toml)) => check_prose(rules, comments(text, lang)),
         _ => return (String::new(), false),
     };
