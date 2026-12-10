@@ -198,6 +198,9 @@ fn docs_prints_the_advice_of_a_rule_found_once() {
     let out = tree.run(&["claude@5/docs.txt", tree.0.join("x.rs").to_str().unwrap()]);
     assert!(out.stderr.starts_with("Docs of claude@5 found:\n  short which: Put the fact on the noun"));
     assert_eq!(out.stderr.matches("short which").count(), 1);
+    let tree = Tree::new(&[("x.rs", "/// A cap, because a disk does not need more.\nfn f() {}\n")]);
+    let out = tree.run(&["claude@5/docs.txt", tree.0.join("x.rs").to_str().unwrap()]);
+    assert!(out.stderr.contains("does not change\".\n    Reword a reason"));
     let tree = Tree::new(&[("x.rs", "/// The row's owner's map.\nfn f() {}\n")]);
     assert!(tree.run(&["claude@5/docs.txt", tree.0.join("x.rs").to_str().unwrap()]).stderr.is_empty());
 }

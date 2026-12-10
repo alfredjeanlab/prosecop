@@ -7,7 +7,8 @@
 #   - `markdown`: `true` where Markdown, plain text and the comments of Makefiles, Dockerfiles and TOML files are
 #     checked for the rule, not only docs. It is `false` by default.
 #   - `pattern`: the regular expression of a match, which may have negative lookaheads.
-#   - `advice`: what to do about a match, which a check prints once for each rule that it finds.
+#   - `advice`: what to do about a match, which a check prints once for each rule that it finds. A `\n` starts
+#     a new line.
 # - A VALUE in double quotes is the text between them, which keeps its spaces at either end.
 #
 # A pattern matches a whole paragraph, whose lines are joined and whose runs of whitespace are each one space:
@@ -68,7 +69,7 @@ advice = Put the fact on the noun, as in "the stable -o json" for "-o json, whic
 verdict = reject
 markdown = true
 pattern = (?i),\s+because\s+(?!it\b)[^.;:!?]{0,40}?\b(?:does|do|did|is|are|was|were|can|cannot|will|would|could|has|have)\s+not\b
-advice = Delete the reason where the doc is complete without it, as in "It is underlined only under the pointer." Otherwise, state the reason as what is true rather than what is not.
+advice = Delete a reason that only defends a choice, as in "because its color does not change".\nReword a reason that prevents a future change from causing regressions by stating its invariant without negation.
 
 # The rules of docs alone.
 

@@ -90,7 +90,8 @@ impl Rules {
                 ("verdict", "reject" | "warn") => rule.rejects = value == "reject",
                 ("markdown", "true" | "false") => rule.markdown = value == "true",
                 ("pattern", _) => rule.pattern = value,
-                ("advice", _) => rule.advice = value,
+                // An advice is printed after its rule's name, so each line after a `\n` is indented under the name.
+                ("advice", _) => rule.advice = value.replace("\\n", "\n    "),
                 ("words", _) => return Err(error("the words of a rule come from its pattern, so delete this line")),
                 (key, _) => return Err(error(&format!("unknown field or value: {key} = {value}"))),
             }
