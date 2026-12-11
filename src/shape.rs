@@ -215,7 +215,8 @@ impl Check {
     ///   "A", "An" or "The" whose head noun takes an "of", such as "The name of the file".
     /// - A filler verb before that noun phrase, as in "Finds the name of the file", is rejected too, but "Finds a
     ///   name of the file" is allowed.
-    /// - The verbs "Gives" and "Takes" never start the doc of a function.
+    /// - A verb of [`BARE_VERBS`] may not start the doc of a function unless a word of its name starts with the
+    ///   verb's stem, as in `ask_user`.
     fn opening(&self, item: &Item, block: &[&str], line: usize, found: &mut Vec<Found>) {
         let Some(first) = block.iter().find_map(|l| l.split(py_space).find(|w| !w.is_empty())) else { return };
         let word = first.trim_end_matches(|c: char| !c.is_alphanumeric());
@@ -234,13 +235,19 @@ impl Check {
                 let text = without_code(&paragraph.join(" "));
                 let clause = text.split([',', '.']).next().unwrap_or_default().trim_start();
                 let noun = regex!(r"^(A|An|The)\s+(?:\S+\s+){0,3}of\b").captures(clause);
-                let filler = regex!(r"^(Finds|Returns|Gets|Gives|Takes|Looks up|Computes)\s+the\s+(?:\S+\s+){0,3}of\b")
-                    .captures(clause);
+                let filler = regex!(
+                    r"^(Finds|Returns|Gets|Gives|Takes|Looks up|Computes|Evaluates)\s+the\s+(?:\S+\s+){0,3}of\b"
+                )
+                .captures(clause);
                 match (noun, filler) {
                     (Some(noun), _) => format!("{} … of …", &noun[1]),
                     (_, Some(filler)) => format!("{} the … of …", &filler[1]),
-                    // "Gives" and "Takes" are filler before any object, so they never start a doc.
-                    _ if ["Gives", "Takes"].contains(&word) => word.to_string(),
+                    _ if BARE_VERBS.iter().any(|(verb, stem)| {
+                        *verb == word && !name_words(item.name).iter().any(|w| w.starts_with(stem))
+                    }) =>
+                    {
+                        word.to_string()
+                    }
                     _ => return,
                 }
             }
@@ -296,6 +303,12 @@ impl Check {
         }
     }
 }
+
+/// The verbs that are filler before any object in the doc of a function, each with the stem that allows it.
+///
+/// A verb is allowed where a word of the function's name starts with its stem.
+const BARE_VERBS: &[(&str, &str)] =
+    &[("Gives", "give"), ("Takes", "take"), ("Tells", "tell"), ("Says", "say"), ("Answers", "answer"), ("Asks", "ask")];
 
 /// The item that a doc comment documents.
 struct Item<'a> {

@@ -33,5 +33,6 @@ rust_trait_doc
 # - Its first clause is not a noun phrase of "A", "An" or "The" whose head noun takes an "of", as in "The name of
 #   the file".
 # - A filler verb before that noun phrase, as in "Finds the name of the file", does not fix it.
-# - It does not start with "Gives" or "Takes", which are filler before any object.
+# - It does not start with "Gives", "Takes", "Tells", "Says", "Answers" or "Asks", which are filler before any object,
+#   unless a word of the function's name starts with the same verb, as in "Asks the user" for `ask_user`.
 rust_fn_doc

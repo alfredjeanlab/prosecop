@@ -247,8 +247,24 @@ fn rust_rejects_a_noun_phrase_of_of_that_starts_the_doc_of_a_function() {
     assert!(item_doc("Looks up the advice of a rule.", "fn advice() {}")[0].contains("\"Looks up the … of …\""));
     assert!(item_doc("Gives the name of the rule.", "fn name() {}")[0].contains("\"Gives the … of …\""));
     assert!(item_doc("Takes the text of a file.", "fn take() {}")[0].contains("\"Takes the … of …\""));
+    let found = item_doc("Evaluates the score of a rule.", "fn score() {}");
+    assert!(found[0].contains("\"Evaluates the … of …\""), "{found:?}");
+    assert!(item_doc("Evaluates a rule against the text.", "fn check() {}").is_empty());
     assert!(item_doc("Gives a name to the rule.", "fn name() {}")[0].contains("may not start with \"Gives\""));
     assert!(item_doc("Takes in a token.", "fn next() {}")[0].contains("may not start with \"Takes\""));
+    for verb in ["Tells", "Says", "Answers", "Asks"] {
+        let found = item_doc(&format!("{verb} a question."), "fn next() {}");
+        assert!(found[0].contains(&format!("may not start with \"{verb}\"")), "{found:?}");
+    }
+    // A bare verb is allowed where a word of the function's name starts with its stem.
+    assert!(item_doc("Gives a name to the rule.", "fn give_name() {}").is_empty());
+    assert!(item_doc("Takes in a token.", "fn take() {}").is_empty());
+    assert!(item_doc("Tells the user why.", "fn tell_user() {}").is_empty());
+    assert!(item_doc("Says hello.", "fn say_hello() {}").is_empty());
+    assert!(item_doc("Answers a question.", "fn answered() {}").is_empty());
+    assert!(item_doc("Asks the user.", "fn ask_user() {}").is_empty());
+    assert!(item_doc("Asks the user.", "fn askUser() {}").is_empty());
+    assert!(item_doc("Asks the queue.", "fn task() {}")[0].contains("may not start with \"Asks\""));
     assert!(item_doc("Returns a name of the file.", "fn name() {}").is_empty());
     assert!(item_doc("Appends the lines of `reports` to `out`.", "fn join() {}").is_empty());
     // The "of" belongs to the head noun only where at most three words come between it and the article.
