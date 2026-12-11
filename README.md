@@ -32,7 +32,7 @@ Run in your codebase:
     prosecop claude@5/docs
     prosecop claude@5/identifiers
     prosecop claude@5/strings
-    
+        
     # Forbid or allow identifiers
     prosecop claude@5 --forbid get,util
     prosecop claude@5 --allow held_kib
@@ -44,18 +44,21 @@ Run in your codebase:
     # Include or exclude files
     prosecop claude@5 --ext .rs,.py
     prosecop claude@5 --exclude 'tests/*,vendor/*'
-    
+
+    # Language specific rulesets 
+    prosecop rust
+    prosecop python
+
     # Your own ruleset (./rules/docs.txt, etc)
     prosecop ./rules
 
 
 ## Custom rules
 
-A ruleset can also be a directory of your own rules, with any of these files:
+Define your own in a directory, with files matching the builtin format:
 
-  - `identifiers.txt` has one forbidden word per line and an optional `# reason`.
-      - Use `idenifiers-advice.txt` to provide agents with naming advice.
-  - `docs.txt` and `strings.txt` match sentences by regular expression.
-      - Use `idenifiers-advice.txt` to provide agents with grammar advice.
+  - add `identifiers.txt` to define forbidden words with scopes (e.g. `allow local`, to allow a word only in locals)
+  - add `docs.txt` and `strings.txt` to match sentences by regular expression
+  - add `rust.txt`, `python.txt`, etc to enable only a subset of language specific rules.
 
 See examples in [`src/rules/claude@5`](src/rules/claude@5).
