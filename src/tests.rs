@@ -917,6 +917,14 @@ fn code_finds_the_context_of_each_identifier_in_a_script() {
 }
 
 #[test]
+fn code_skips_a_regex_literal_in_a_script() {
+    let text = "const re = /(`+)[/`]\\/x/u;\n/** Read by `held`. */\nfunction told(kept) {\n\
+                  return kept / 2 + /`/.test(kept) ? kept / told : (</a>);\n}\n";
+    let expected = ["told=Function", "kept=Local", "kept=Local", "kept=Local", "kept=Local", "told=Local"];
+    assert_eq!(contexts("a.tsx", text), expected);
+}
+
+#[test]
 fn code_finds_the_context_of_each_identifier_in_c() {
     let text = "typedef struct { int held; char kept[4]; void (*told)(int given); } Held;\n\
                 struct told { unsigned given : 3; };\nstatic int held(int kept) { int given = 1; return p->held; }\n\

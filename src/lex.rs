@@ -286,6 +286,7 @@ pub fn tokens(text: &str, lang: Lang, mut f: impl FnMut(Token)) {
                     None => i += 1,
                 }
             }
+            (Lang::Script, b'/') if let Some(end) = regex_end(text, i) => i = end,
             (Lang::Rust, b'"') => i = string(&mut f, i, quoted(b, i, true)),
             (Lang::Rust, b'\'') => i = rust_char(text, i).unwrap_or(i + 1),
             (Lang::Rust, b'#') => match test_attribute(text, i) {
@@ -322,6 +323,45 @@ pub fn tokens(text: &str, lang: Lang, mut f: impl FnMut(Token)) {
             _ => i += 1,
         }
     }
+}
+
+/// Finds the offset after the flags of the script regex literal that starts with the `/` at `i`.
+///
+/// It returns `None` where the `/` is a division, which follows an operand, or where the literal is not closed on its line.
+///
+/// - An operand ends with a word that is not a keyword, a digit, `)`, `]` or `}`.
+/// - A `/` after `<` starts a closing JSX tag, such as `</a>`.
+/// - A `/` inside a class such as `[/]` does not close the literal.
+fn regex_end(text: &str, i: usize) -> Option<usize> {
+    const KEYWORDS: &[&str] =
+        &["return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw", "yield", "await"];
+    let before = text[..i].trim_end();
+    let last = before.bytes().last().unwrap_or(b'{');
+    let word = word_before(before);
+    let operand = !word.is_empty() && !KEYWORDS.contains(&word) || matches!(last, b')' | b']' | b'}' | b'<' | b'$');
+    if operand || !last.is_ascii() {
+        return None;
+    }
+    let b = text.as_bytes();
+    let mut class = false;
+    let mut k = i + 1;
+    while let Some(&c) = b.get(k) {
+        match c {
+            b'\n' | b'\r' => return None,
+            b'\\' => k += 1,
+            b'[' => class = true,
+            b']' => class = false,
+            b'/' if !class => return Some(word_end(text, k + 1)),
+            _ => {}
+        }
+        k += 1;
+    }
+    None
+}
+
+/// Slices out the run of ASCII word characters at the end of `text`, which is empty where `text` does not end with one.
+fn word_before(text: &str) -> &str {
+    &text[text.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == '_').len()..]
 }
 
 /// Reports the string literal from `start` to `end` to `f`, and returns `end`.
