@@ -3,13 +3,12 @@ Renaming `laid` to `made`, `held` or `handed` trades one vague verb for another.
 
 For each hit:
 
-- Name an identifier for what it contains: the noun of its abstraction, its type or its domain.
+- Name an identifier for what it contains, with the noun of its abstraction, type or domain.
   Use a participle only for the result of an operation.
-- Read the hit's code, callers and type until you can say in one sentence what the value contains or what the function does.
-- Name it from that sentence: a noun from the domain for a value, or a verb for a function, such as `row_count`, `Overlay` or `heap_alloc`.
-- Keep a local name short where its scope makes it clear, such as `groups`.
+- Read the hit's code, callers and type until you can state in one sentence what the value contains or what the function does.
+- Name it from that sentence, with a noun from the domain for a value or a verb for a function, such as `row_count`, `Overlay` or `heap_alloc`.
+- Keep a local name short where the scope makes the name clear, such as `groups`.
   Give a function or a field a name that does not repeat its context, such as `Run.elapsed_ms` rather than `Run.runtime_elapsed`.
 - One forbidden word can mean different things in different places: give each meaning its own name, and use it consistently.
 
-If you don't know whether an identifier is a value, state or action, and what its value or state contains,
-you do not understand it well enough to rename it yet.
+Do not rename an identifier until you know whether it is a value, a state or an action, and what its value or state contains.

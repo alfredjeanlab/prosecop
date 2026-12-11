@@ -31,7 +31,7 @@ pub fn reads(lang: Lang) -> bool {
     matches!(lang, Lang::Rust | Lang::Python | Lang::Script)
 }
 
-/// Whether the file at `path` has only tests, by its name or its folder.
+/// Whether the file at `path` has only tests, by its name or folder.
 fn test_file(path: &str) -> bool {
     regex!(r"(?:^|/)(?:tests?|__tests__)/|(?:^|/)(?:tests\.rs|test_[^/]*\.py|[^/]*_test\.py|conftest\.py)$")
         .is_match(path)
@@ -76,7 +76,7 @@ fn sentence_shaped(text: &str) -> bool {
 
 /// Whether the Python literal from `start` to `end` of `text` is a statement on its own, as a docstring is.
 ///
-/// A value on a line of its own inside a call or a concatenation follows a line that leaves it open.
+/// Inside a call or a concatenation, a value alone on its line follows a line that is still open.
 fn statement(text: &str, start: usize, end: usize) -> bool {
     let line_start = text[..start].rfind('\n').map_or(0, |k| k + 1);
     let line_end = text[end..].find('\n').map_or(text.len(), |k| end + k);

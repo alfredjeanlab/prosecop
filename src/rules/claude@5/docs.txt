@@ -1,14 +1,14 @@
 # The rules that `docs` finds by pattern in doc comments, docstrings, Markdown and the comments of Makefiles,
-# Dockerfiles and TOML files, in the order they are reported.
+# Dockerfiles and TOML files, in the order in which they are reported.
 #
 # - `let NAME = VALUE` defines a value that `{NAME}` stands for in a later pattern.
 # - `[NAME]` starts a rule, then each of its fields is a line of `KEY = VALUE`:
-#   - `verdict`: `reject`, or `warn` for a rule that finds a broken rule too loosely to reject.
-#   - `markdown`: `true` where Markdown, plain text and the comments of Makefiles, Dockerfiles and TOML files are
+#   - `verdict` is `reject`, or `warn` for a rule that finds a broken rule too loosely to reject.
+#   - `markdown` is `true` where Markdown, plain text and the comments of Makefiles, Dockerfiles and TOML files are
 #     checked for the rule, not only docs. It is `false` by default.
-#   - `pattern`: the regular expression of a match, which may have negative lookaheads.
-#   - `advice`: what to do about a match, which a check prints once for each rule that it finds. A `\n` starts
-#     a new line.
+#   - `pattern` is the regular expression of a match, which may have negative lookaheads.
+#   - `advice` tells what to do about a match. A check prints the advice once for each rule that it finds, and a
+#     `\n` starts a new line.
 # - A VALUE in double quotes is the text between them, which keeps its spaces at either end.
 #
 # A pattern matches a whole paragraph, whose lines are joined and whose runs of whitespace are each one space:
@@ -23,7 +23,7 @@
 let negative_verbs = reads|writes|names|holds|spells|says|bounds|takes|sets|carries|declares|passes|knows|gives|moves|decides|lists|pins|keeps|serves|calls|sizes|states|asks|uses|makes|binds
 let object_verbs = reads|writes|names|holds|spells|says|bounds|takes|sets|carries|declares|passes|knows|gives|lays|answers|asks|keeps|serves|sends|quotes|publishes|lists|prices|offers|calls|makes|builds|returns|resolves
 
-# The constructions forbidden by house style, which Markdown is checked for too.
+# The constructions that house style forbids in docs and in Markdown.
 
 [no-negation]
 verdict = reject
@@ -56,20 +56,44 @@ markdown = true
 pattern = (?i)\b(?:[a-z]+ed|wrote|took|made|ran|found|held|kept|sent|built|told|gave|saw|chose|left|read|set|put)\s+(?:a|an|the|each|every|one|some)\s+(?!whole\b|rest\b)[a-z]+\s+of\s+it\b
 
 # A "which" clause of a word or two that ends a sentence, as in "one of `codes`, which are sorted", whose fact
-# belongs on the noun. A negation and an "only" are left alone because they do not fit before the noun.
+# belongs on the noun. A negation and an "only" are allowed because they do not fit before the noun.
 [short which]
 verdict = reject
 markdown = true
 pattern = ,\s+which\s+(?:is|are|was|were)\s+(?!not\b|never\b|no\b|only\b)(?:[a-z]+\s+)?[a-z]+(?:[.;!?]|$)
 advice = Put the fact on the noun, as in "the stable -o json" for "-o json, which is stable".
 
-# A reason after a comma that says what is not so, as in "It is underlined only under the pointer, because its color
-# does not change there". A reason without a comma is part of the statement, and one about "it" says what the item is.
+# A reason after a comma that states a negation, as in "It is underlined only under the pointer, because its color
+# does not change there". A reason without a comma is part of the statement, and one about "it" describes the item.
 [negative because]
 verdict = reject
 markdown = true
 pattern = (?i),\s+because\s+(?!it\b)[^.;:!?]{0,40}?\b(?:does|do|did|is|are|was|were|can|cannot|will|would|could|has|have)\s+not\b
 advice = Delete a reason that only defends a choice, as in "because its color does not change".\nReword a reason that prevents a future change from causing regressions by stating its invariant without negation.
+
+# The same pronoun twice in a pair, as in "each with its indentation and its tokens", where the second "its" adds
+# nothing.
+[repeated its]
+verdict = reject
+markdown = true
+pattern = (?i)\bits\s+(?:[^\s.!?;]+\s+){1,2}?(?:and|or|with|without)\s+its\b
+advice = Drop the second "its", as in "each with its indentation and tokens".
+
+# Two pronouns in one sentence that each send the reader back to find a noun, as in "returns its context where it is
+# an identifier". Two possessives with a comma between them are allowed, as in "by its language, or where its
+# language has no docs".
+[vague it]
+verdict = reject
+markdown = true
+pattern = (?i)\bit\b[^.!?;]*?\bit\b|\bits\b[^,.;:!?]*?\bit\b
+advice = Replace a pronoun with the noun that it stands for, as in "the offset after the `]`" for "the offset after it".
+
+# Three or more of "it" and "its" in one sentence, as in "Gives the rule its name, which turns it on and labels it".
+[it chain]
+verdict = reject
+markdown = true
+pattern = (?i)\bit(?:s|'s)?\b(?:[^.!?;]*?\bit(?:s|'s)?\b){2}
+advice = Split the sentence, or name the noun again where a pronoun could point at more than one thing.
 
 # The rules of docs alone.
 

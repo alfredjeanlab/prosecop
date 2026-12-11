@@ -4,12 +4,12 @@ Consider who will read a message before writing it.
 - A person who uses the program knows their task and their data but not the program's internals.
   Name concepts, nouns and verbs in their words, never a module, a type or a step of the implementation.
 - A maintainer who reads a panic, a log line or an internal check knows the code.
-  An internal name is fine for them, but the message still says what went wrong.
+  An internal name is fine for them, but the message still names what went wrong.
 
-Then make it as short as it can be while it stays clear:
+Then make the message as short as it can be while staying clear:
 
 - Describe the problem or the state in one short clause.  Often you should start with its subject.
-- Avoid suggesting a fix in a message unless otherwise it's this project's prevailing style.
+- Avoid suggesting a fix in a message unless that is this project's prevailing style.
   When suggested, fixes should usually be "the one obviously correct answer".
 - Do not explain a message in a trailing clause, or narrate what the program or an input would do.
 

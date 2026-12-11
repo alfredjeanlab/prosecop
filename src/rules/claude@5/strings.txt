@@ -1,23 +1,23 @@
 # The rules that `strings` finds by pattern in string literals shaped like sentences, in the format of `docs.txt`.
 #
 # A message is terse and often built from fragments, so these rules are narrower than those of docs. Each rejects
-# only a shape that a sound message does not take, and each says what to write instead.
+# only a shape that a sound message does not take, and the advice of each suggests what to write instead.
 
 # A relative clause whose subject is something new, as in "U+00E9, which a click copies" or "a crate, which nothing
 # depends on".
 [which subject]
 verdict = reject
 pattern = ,\s+which\s+(?:(?:a|an|the|this|that|these|those|its|their|one|each|every|some|any|it|they|you|we|no|nothing|neither)\s|none\s+of\s|X\b|[A-Z][A-Za-z]+\s+[a-z]|[a-z]+\s+(?:does|do|did|may|might|must|can|cannot|will|would|could|should)\s+not\b)
-advice = Say it directly, as in "because `c` narrows it" or "but `x` might not", since a clause with a new subject is read twice.
+advice = Write the point directly, as in "because `c` narrows it" or "but `x` might not", since a clause with a new subject is read twice.
 
-# A clause that only sets up a "which" that says the point, as in "`x` is a list, which may not be called".
+# A clause that only sets up a "which" that makes the point, as in "`x` is a list, which may not be called".
 [restated which]
 verdict = reject
 pattern = \b(?:is|are)\s+[^,]{1,80},\s+which\s+(?:is|are|may|might)\s+not\b
-advice = Say the point alone, as in "a list may not be called" for "`x` is a list, which may not be called".
+advice = Write the point on its own, as in "a list may not be called" for "`x` is a list, which may not be called".
 
-# A "which" clause inside a sentence that goes on after it, as in "the binary crate, which nothing depends on, and
-# builds" or "neither a ruleset, which are X, nor a path".
+# A "which" clause inside a sentence that continues after the clause, as in "the binary crate, which nothing depends
+# on, and builds".
 [interrupting which]
 verdict = reject
 pattern = ,\s+which\s+[^,.;:!?]{1,60},\s+(?:and|or|nor|but)\b
@@ -27,7 +27,7 @@ advice = Put the fact on the noun or in a sentence of its own, as in "a binary c
 [noun negation]
 verdict = reject
 pattern = (?i)\b(?:is|are|was|were)\s+no\s+(?!longer\b|more\b|less\b|one\b|need\b)[a-z]|\b(?:names|holds|reads|carries|spells|bounds|writes|lists|sets|gives|says|states|knows|declares|answers|serves|keeps)\s+no\b
-advice = Put the negation on the verb, as in "is not an int64", or start with what is missing, as in "No name to rename here".
+advice = Put the negation on the verb, as in "is not an int64".\nFor a failed lookup, report the absence directly, as in "No field `name` on `Point`".
 
 # A "what" that stands for a thing, as in "wrote what is not text" or "what is free is the run's".
 [vague what]
@@ -35,13 +35,13 @@ verdict = reject
 pattern = (?i)(?:\b[a-z]+\s+what\s+(?:is|was|are|were)\b|^what\s+(?:is|was|are|were)\s+[a-z]+\s+(?:is|was|are|were)\b|\bis\s+what\b)(?![^?]*\?)
 advice = Name the thing, as in "wrote output that is not text" for "wrote what is not text".
 
-# A sentence whose subject is a generic thing, which states a rule or an invariant as a fact, as in
-# "a dict's key is a string literal" for an error or "a parameter's name is interned" for an invariant.
+# A sentence whose subject is a generic thing and that states a rule or an invariant as a fact. Examples are "a dict's
+# key is a string literal" for an error and "a parameter's name is interned" for an invariant.
 # A clause after a comma and a conjunction starts as a sentence does.
 [generic statement]
 verdict = reject
 pattern = (?:^|[.!?;]\s+|,\s+(?:but|and|so|since|because|while|where|though|although|or)\s+)(?i:(?:an?|each)\s+\w+'s\s+(?:[\w-]+\s+){0,3}?(?:is|are|has|have|takes|take)\s+(?:an?\s+\w|its\b|[a-z]+ed\b|(?:known|read|shown|given|kept|found|done|set|built|run|written|taken)\b|(?:in|on|at|inside|outside|within)\s))
-advice = Say what is wrong with this value, as in "`k` is not a string literal", or the rule as a permission, as in "a dict's key must be a string literal".
+advice = Name the problem, as in "`k` is not a string literal", or state the rule as a permission, as in "a dict's key must be a string literal".
 
 # A sentence that starts with an "It" or a "There" whose referent is elsewhere, as in "It is over 64 MB".
 [pronoun opener]
@@ -61,8 +61,8 @@ verdict = reject
 pattern = (?i)\b(?:successfully|please note|in order to|feel free to|simply)\b|(?:^|[.!?]\s+)Note that\b
 advice = Delete it, as in "Saved" for "Successfully saved" and "to" for "in order to".
 
-# A failure that does not say what failed.
+# A failure message that does not name what failed.
 [empty failure]
 verdict = reject
 pattern = (?i)\b(?:something went wrong|an? (?:unexpected |unknown )?error (?:has )?occurred|unexpected error)\b
-advice = Say what failed and, where it helps, what to do next.
+advice = Name what failed and, where it helps, what to do next.

@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use crate::lex::word_end;
 use crate::py_space;
 
-/// A token, and for a string literal that `ast` makes a `str`, the range of its body and whether it is raw.
+/// A token, and for a string literal that `ast` makes a `str`, the range of the body and whether the literal is raw.
 #[derive(Clone, Copy)]
 struct Token<'a> {
     text: &'a str,
@@ -106,11 +106,11 @@ fn string(b: &[u8], i: usize, f: bool) -> usize {
     n
 }
 
-/// Splits `source` into the logical lines of Python, each with its indentation and its tokens.
+/// Splits `source` into the logical lines of Python, each with its indentation and tokens.
 ///
 /// - A line inside brackets or after a backslash goes on to the next one, and a blank line or a comment is left out.
 /// - A tab indents to the next multiple of eight columns, as Python counts it.
-/// - A string literal is the token `string`, with the range of its body where `ast` makes it a `str`.
+/// - A string literal is the token `string`, with the range of the body where `ast` makes the literal a `str`.
 fn logical_lines(source: &str) -> Vec<(usize, Vec<Token<'_>>)> {
     let b = source.as_bytes();
     let n = b.len();

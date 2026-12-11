@@ -170,13 +170,15 @@ impl Root {
         Ok(found.into_iter().map(|(result, path)| (path, result)).collect())
     }
 
-    /// Formats `path` relative to the root, or as it is where it is outside the root.
+    /// Formats `path` relative to the root, or unchanged where `path` is outside the root.
     fn relative(&self, path: &Path) -> String {
         display(path.strip_prefix(&self.path).unwrap_or(path))
     }
 }
 
-/// Formats `path` with `/` between its parts and without its `.` parts, or as `.` where it has no other part.
+/// Normalizes `path` by removing `.` segments, or returns `.` for an empty path.
+///
+/// Segments are separated by `/` on every platform.
 fn display(path: &Path) -> String {
     let parts: PathBuf = path.components().filter(|c| *c != Component::CurDir).collect();
     match parts.as_os_str().is_empty() {

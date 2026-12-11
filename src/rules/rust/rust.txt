@@ -1,4 +1,4 @@
-# The named rules that `rust` checks Rust doc comments for, in the order they are reported.
+# The named rules that `rust` checks Rust doc comments for, in the order in which they are reported.
 #
 # - A line with the name of a rule turns that rule on.
 # - A line that starts with `#` is a comment, so a rule whose name is commented out is off.
@@ -27,10 +27,11 @@ rust_enum_doc
 # "How", "Whether" or "Where".
 rust_trait_doc
 
-# The doc of a function starts with a verb explaining what it does, also considering what is not obvious from its
+# The doc of a function starts with a verb explaining what it does, also considering anything not obvious from its
 # signature, or with "Whether …" for a `bool`.
 #
 # - Its first clause is not a noun phrase of "A", "An" or "The" whose head noun takes an "of", as in "The name of
 #   the file".
 # - A filler verb before that noun phrase, as in "Finds the name of the file", does not fix it.
+# - It does not start with "Gives" or "Takes", which are filler before any object.
 rust_fn_doc

@@ -41,7 +41,7 @@ struct Rule {
     advice: String,
     /// The pattern without its lookaheads, which finds a paragraph worth matching faster.
     superset: Option<Regex>,
-    /// The pattern, where it has a lookahead, compiled where a paragraph first needs it.
+    /// The pattern with lookaheads, compiled when a paragraph first needs it.
     ///
     /// Compiling one takes longer than checking most files.
     exact: OnceLock<Fancy>,
@@ -476,7 +476,7 @@ pub fn list_item(line: &str) -> Option<usize> {
 /// `s` without the code and links that would match a rule as prose.
 ///
 /// - A span of code is the word `X`.
-/// - A link is its text without its target.
+/// - A link is its text without the target.
 /// - An abbreviation such as `e.g.` is `eg`, so that its full stops do not end a sentence.
 pub fn without_code(s: &str) -> String {
     let s = replace(regex!(r"`[^`]*`"), s, "X");
@@ -486,7 +486,7 @@ pub fn without_code(s: &str) -> String {
 
 /// `text` with each match of `pattern` replaced by `with`, then by as many [`BREAK`]s as the match has line breaks.
 ///
-/// A replaced span that crosses lines keeps its line breaks, so each line after it keeps its number.
+/// A replaced span that crosses lines keeps its line breaks, so the lines after the span keep their numbers.
 fn replace<'a>(pattern: &Regex, text: &'a str, with: &str) -> Cow<'a, str> {
     pattern.replace_all(text, |m: &Captures| {
         let breaks = memchr::memchr_iter(b'\n', m[0].as_bytes()).count();

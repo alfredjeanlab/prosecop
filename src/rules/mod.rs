@@ -47,7 +47,7 @@ impl Kind {
     }
 }
 
-/// A set of rules, by its name, with the text of its rules and its advice for each kind that it has.
+/// A ruleset read from a built-in or a directory.
 #[derive(Default)]
 pub struct Ruleset {
     pub name: String,
@@ -109,7 +109,7 @@ const BUILT_IN: &[(&str, &[(&str, &str)])] = &[
     ),
 ];
 
-/// The ruleset that `arg` names, and the one kind it picks, if it names the file of one.
+/// Resolves `arg` to a ruleset, and to one kind where `arg` names a rules file.
 ///
 /// - A path that exists is a directory of rules. A path whose directory exists names one rules file in that
 ///   directory, which may be missing.

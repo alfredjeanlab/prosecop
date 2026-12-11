@@ -237,7 +237,7 @@ fn invocations(text: &str, offset: usize) -> Vec<String> {
     names
 }
 
-/// Formats `heading` and a line under it for each of `keys` with the reason that `reason` gives for it.
+/// Formats `heading`, then a line for each of `keys` with the reason that `reason` gives for the key.
 fn reasons<'a>(heading: &str, keys: &BTreeSet<String>, reason: impl Fn(&str) -> &'a str) -> String {
     keys.iter().fold(format!("{heading}\n"), |out, key| out + &format!("  {key}: {}\n", reason(key)))
 }
@@ -262,12 +262,12 @@ impl Check {
         Ok(Check { name: ruleset.name.clone(), advice: ruleset.advice(Kind::Identifiers).to_string(), forbidden })
     }
 
-    /// Whether a file named `name` is read, which is where the lexer reads its language or it may have a shebang.
+    /// Whether a file named `name` is opened, as for a language that the lexer reads or a script without a suffix.
     pub fn opens(name: &str) -> bool {
         Lang::of_name(name).map_or(!name.contains('.'), reads)
     }
 
-    /// What the file at `path` contributes, where `text` is its text if [`Check::opens`] it.
+    /// Scans the file at `path`, whose text is `None` where [`Check::opens`] skips the file.
     pub fn file(&self, path: &str, text: Option<&str>) -> Scan {
         text.map_or_else(Scan::default, |text| scan(path, text, &self.forbidden))
     }

@@ -55,7 +55,7 @@ pub enum Token {
     Test,
     /// A `#[cfg(test)]` attribute.
     CfgTest,
-    /// A brace, a parenthesis, a square bracket or a `;` outside comments and literals, by its byte and its offset.
+    /// A brace, a parenthesis, a square bracket or a `;` outside comments and literals, by its byte and offset.
     Punct(u8, usize),
     /// A string literal, by the byte range of its quotes and any prefix.
     Str(usize, usize),
@@ -210,10 +210,11 @@ fn after_space(text: &str, mut i: usize) -> usize {
     i
 }
 
-/// Reads the attribute whose `#` is at `at`, and returns its token and the offset after it where it marks test code.
+/// Checks whether the attribute at `at` is `#[cfg(test)]` or declares a test, and returns the matching token and the
+/// offset after the `]`.
 ///
-/// It returns `None` for any other attribute, including an inner one such as `#![cfg(test)]`. The attribute may be
-/// `#[test]`, a test of a crate such as `#[tokio::test]`, or `#[cfg(test)]` with any whitespace between its parts.
+/// A test may be declared by `#[test]` or by the test attribute of a crate, such as `#[tokio::test]`. The result is
+/// `None` for any other attribute, including an inner one such as `#![cfg(test)]`.
 fn test_attribute(text: &str, at: usize) -> Option<(usize, Token)> {
     let b = text.as_bytes();
     if b.get(at + 1) != Some(&b'[') {
@@ -323,8 +324,9 @@ pub fn tokens(text: &str, lang: Lang, mut f: impl FnMut(Token)) {
     }
 }
 
-/// The offset after the string literal from `start` to `end`, after calling `f` with it, or after its quote alone
-/// where it is not closed.
+/// Reports the string literal from `start` to `end` to `f`, and returns `end`.
+///
+/// If the literal is not closed, `f` is not called and the result is the offset after the opening quote.
 fn string(f: &mut impl FnMut(Token), start: usize, end: Option<usize>) -> usize {
     match end {
         Some(end) => {

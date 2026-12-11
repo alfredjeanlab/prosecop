@@ -91,7 +91,7 @@ impl<'a> Contexts<'a> {
         }
     }
 
-    /// Takes in `token`, the next token of the text, and returns its context where it is an identifier to check.
+    /// Tracks the brackets and blocks that `token` opens or closes, and returns the context of an identifier to check.
     pub fn next(&mut self, token: &Token) -> Option<Context> {
         let (start, end) = match *token {
             Token::Ident(start, end) | Token::Str(start, end) => (start, end),

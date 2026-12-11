@@ -52,7 +52,7 @@ fn doc_line(line: &str) -> Option<(char, &str)> {
     Some((kind, after.strip_prefix(' ').unwrap_or(after)))
 }
 
-/// A doc comment block, as its kind, the index of its first line and its text lines.
+/// A run of doc comment lines of one kind, `/` or `!`, with the index of the first line.
 pub type Block<'a> = (char, usize, Vec<&'a str>);
 
 /// Splits off the line that starts at `at` of `text` without its line break, and gives the offset of the next line.
@@ -119,8 +119,8 @@ fn head(s: &str) -> String {
 
 /// Adds to `found` each break between `lines` of a wrapped paragraph that a reader trips over.
 ///
-/// - A last line is too short where it has at most [`TAIL_WORDS`] words and [`tail_chars`] characters and goes on
-///   with the sentence of the line before it.
+/// - A last line is too short where it has at most [`TAIL_WORDS`] words and [`tail_chars`] characters and
+///   continues the sentence of the previous line.
 /// - A line before the last that ends with a short word after a comma, a semicolon or a full stop parts the word from
 ///   the clause that it starts. A short word has at most three letters or is one of [`DANGLING_WORDS`].
 ///

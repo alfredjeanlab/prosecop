@@ -46,7 +46,7 @@ impl Rule {
         Rule::PythonNoTestDocs,
     ];
 
-    /// Gives the rule its name, which turns it on in a rules file and labels it in a report.
+    /// Returns the name used to enable the rule in a rules file.
     fn name(self) -> &'static str {
         match self {
             Rule::RustSummarySentence => "rust_summary_sentence",
@@ -215,6 +215,7 @@ impl Check {
     ///   "A", "An" or "The" whose head noun takes an "of", such as "The name of the file".
     /// - A filler verb before that noun phrase, as in "Finds the name of the file", is rejected too, but "Finds a
     ///   name of the file" is allowed.
+    /// - The verbs "Gives" and "Takes" never start the doc of a function.
     fn opening(&self, item: &Item, block: &[&str], line: usize, found: &mut Vec<Found>) {
         let Some(first) = block.iter().find_map(|l| l.split(py_space).find(|w| !w.is_empty())) else { return };
         let word = first.trim_end_matches(|c: char| !c.is_alphanumeric());
@@ -238,6 +239,8 @@ impl Check {
                 match (noun, filler) {
                     (Some(noun), _) => format!("{} … of …", &noun[1]),
                     (_, Some(filler)) => format!("{} the … of …", &filler[1]),
+                    // "Gives" and "Takes" are filler before any object, so they never start a doc.
+                    _ if ["Gives", "Takes"].contains(&word) => word.to_string(),
                     _ => return,
                 }
             }
@@ -338,7 +341,7 @@ fn item<'a>(lines: &[&'a str]) -> Option<Item<'a>> {
 
 /// Splits `name` into words at underscores and changes of case, such as `HTTPServer` into `HTTP` and `server`.
 ///
-/// A word keeps its case only where it has more than one letter and all of them are capitals, as an acronym has.
+/// Only an acronym, a word of two or more capitals, keeps its case.
 fn name_words(name: &str) -> Vec<String> {
     let chars: Vec<char> = name.chars().collect();
     let mut words: Vec<String> = Vec::new();

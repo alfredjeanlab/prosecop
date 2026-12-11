@@ -246,6 +246,8 @@ fn rust_rejects_a_noun_phrase_of_of_that_starts_the_doc_of_a_function() {
     assert!(item_doc("Looks up the advice of a rule.", "fn advice() {}")[0].contains("\"Looks up the … of …\""));
     assert!(item_doc("Gives the name of the rule.", "fn name() {}")[0].contains("\"Gives the … of …\""));
     assert!(item_doc("Takes the text of a file.", "fn take() {}")[0].contains("\"Takes the … of …\""));
+    assert!(item_doc("Gives a name to the rule.", "fn name() {}")[0].contains("may not start with \"Gives\""));
+    assert!(item_doc("Takes in a token.", "fn next() {}")[0].contains("may not start with \"Takes\""));
     assert!(item_doc("Returns a name of the file.", "fn name() {}").is_empty());
     assert!(item_doc("Appends the lines of `reports` to `out`.", "fn join() {}").is_empty());
     // The "of" belongs to the head noun only where at most three words come between it and the article.
@@ -325,6 +327,10 @@ fn docs_finds_each_rule_by_pattern() {
         ("The row's owner's map.", "possessive chain"),
         ("Whether `code` is one of `codes`, which are sorted.", "short which"),
         ("It is underlined only under the pointer, because its color does not change there.", "negative because"),
+        ("Splits the lines, each with its indentation and its tokens.", "repeated its"),
+        ("It returns its context where it is an identifier.", "vague it"),
+        ("Formats the path, or as it is where it is outside the root.", "vague it"),
+        ("It names the rule, which turns it on and labels it.", "it chain"),
     ];
     for (doc, rule) in cases {
         let found = docs("x.rs", &format!("/// {doc}\nfn f() {{}}\n"));
@@ -333,10 +339,13 @@ fn docs_finds_each_rule_by_pattern() {
     assert_eq!(docs("x.rs", "/// One.\n///\n/// The key: name of it.\nfn f() {}\n"), ["3: warn: colon fragment"]);
     assert_eq!(docs("x.rs", "/// It is made here.\nfn f() {}\n"), ["1: reject: banned word"]);
     assert!(docs("x.rs", "/// A made-up name.\nfn f() {}\n").is_empty());
+    let apart = "/// Checks the docs of the file by its language, or reports nothing where its language has no docs.\n";
+    assert!(docs("x.rs", &format!("{apart}fn f() {{}}\n")).is_empty());
+    assert!(docs("x.rs", "/// Splits it into lines.\n///\n/// Each line keeps its number.\nfn f() {}\n").is_empty());
     assert!(docs("x.rs", "/// The mean, which is only indicative.\nfn f() {}\n").is_empty());
     assert!(docs("x.rs", "/// A join, which is not text.\nfn f() {}\n").is_empty());
     assert!(docs("x.rs", "/// Copy them out because cache mounts do not persist.\nfn f() {}\n").is_empty());
-    assert!(docs("x.rs", "/// Whether it is required, because it is not optional.\nfn f() {}\n").is_empty());
+    assert!(docs("x.rs", "/// Whether the flag is required, because it is not optional.\nfn f() {}\n").is_empty());
 }
 
 #[test]
@@ -509,7 +518,7 @@ fn docs_finds_a_short_last_line_and_a_short_word_that_ends_a_line_of_a_wrapped_p
     };
     let two = "/// Its orientation is changed by ImageIO, which leaves the pixels as\n/// they are.\nfn f() {}\n";
     assert_eq!(message("x.rs", two), ["short tail: Shorten the previous line so that it fits cleanly on one line."]);
-    let three = "Its size in pixels as it shows, turned, then its count of frames and\nits size on disk, which the \
+    let three = "The size in pixels as the app shows, turned, then a count of frames and\nits size on disk, which the \
                  status line\nshows.\n";
     assert_eq!(
         message("x.md", three),
@@ -520,14 +529,17 @@ fn docs_finds_a_short_last_line_and_a_short_word_that_ends_a_line_of_a_wrapped_p
     assert_eq!(message("x.rs", and), ["dangling word: Move this \"and\" to the beginning of the next line."]);
     for word in ["but", "or", "nor", "so", "a", "the", "on", "such", "then", "This; it", "Then. It"] {
         let text = format!(
-            "def f():\n    \"\"\"One.\n\n    It reads the whole file from the disk, {word}\n    it writes the file.\n    \"\"\"\n"
+            "def f():\n    \"\"\"One.\n\n    It reads the whole file from the disk, {word}\n    writes the file.\n    \"\"\"\n"
         );
         assert_eq!(docs("x.py", &text), ["4: reject: dangling word"]);
     }
-    assert_eq!(docs("Cargo.toml", "# It reads the file, so\n# it writes it.\na = 1\n"), ["1: reject: dangling word"]);
-    let narrow = format!("{}\na short tail.\n", "It reads the file and then ".repeat(3));
+    assert_eq!(
+        docs("Cargo.toml", "# The tool reads the file, so\n# it writes the file.\na = 1\n"),
+        ["1: reject: dangling word"]
+    );
+    let narrow = format!("{}\na short tail.\n", "The file is read, and then ".repeat(3));
     assert!(docs("x.md", &narrow).is_empty());
-    let wide = format!("{}\na short tail.\n", "It reads the file and then ".repeat(4));
+    let wide = format!("{}\na short tail.\n", "The file is read, and then ".repeat(4));
     assert_eq!(docs("x.md", &wide), ["2: reject: short tail"]);
 }
 
@@ -535,7 +547,7 @@ fn docs_finds_a_short_last_line_and_a_short_word_that_ends_a_line_of_a_wrapped_p
 fn docs_keeps_a_short_line_that_is_not_the_tail_of_a_wrapped_sentence() {
     for text in [
         "It reads the file.\n\nIt writes.\n",
-        "It reads the file and then\nit writes the rest of it.\n",
+        "It reads the file and then\nwrites the rest of the file.\n",
         "It reads the file.\nIt writes.\n",
         "It reads these:\nthe file.\n",
         "It reads the file, and the rest.\n",
@@ -545,10 +557,10 @@ fn docs_keeps_a_short_line_that_is_not_the_tail_of_a_wrapped_sentence() {
         ">>> f(\"a long call that is checked\")\nTrue\n",
         "It holds a list of cases:\n(1) the first one, or\n(2) the second one.\n",
         "1. a\n   b c d e f g h i j k l m n o p.\n",
-        "It reads the file, and\nit writes the file back to the disk where\nit was read from.\n",
-        "It reads the file, and\nit writes the file back.\n",
-        "It reads the file, then the rest of the file, and the rest, files\nthat it reads twice over.\n",
-        "It reads the file, and the rest of the file, and the rest, 10\nfiles that it reads twice.\n",
+        "It reads the file, and\nwrites the file back to the disk where\nthe file came from.\n",
+        "It reads the file, and\nwrites the file back.\n",
+        "It reads the file, then the rest of the file, and the rest, files\nthat are read twice over.\n",
+        "It reads the file, and the rest of the file, and the rest, 10\nfiles that are read twice.\n",
     ] {
         assert!(docs("x.md", text).is_empty(), "{text}");
     }
