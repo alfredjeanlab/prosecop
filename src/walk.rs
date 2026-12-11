@@ -34,7 +34,10 @@ pub struct Options {
 }
 
 impl Options {
-    /// The options of `args`, in which each option takes a comma-separated list as `--opt=a,b` or `--opt a,b`.
+    /// Parses the options and paths of a command line, which are the arguments after its ruleset.
+    ///
+    /// - The value of an option follows `=` or comes as the next argument, and it is a list separated by commas.
+    /// - A suffix of `--ext` without its dot gets one, unless it is a name of files such as `Dockerfile`.
     pub fn parse(args: &[String]) -> Result<Options, String> {
         let mut options = Options::default();
         let mut args = args.iter();
@@ -107,15 +110,10 @@ impl Root {
         Root { path }
     }
 
-    /// The value of `check` for each file under the paths of `options`, or under the root, sorted by path.
+    /// Calls `check` with each file that `options` pick, and returns the paths with their results, sorted by path.
     ///
-    /// - `check` runs on the walker's threads, with a buffer that each thread reuses.
-    /// - A walk skips what `.gitignore` covers and what an `--exclude` glob matches, but a path named in `options`
-    ///   is walked even so, as by ripgrep.
-    /// - An `--exclude` glob is matched against the path from the root.
-    /// - A `--ext` keeps the files of its suffixes and names.
-    /// - A file is reported by the path that it was reached through, so a path outside the root keeps its `..` or
-    ///   its leading `/`.
+    /// `check` also takes a buffer that it may reuse for the text of each file on a thread. With no paths, the walk
+    /// starts at the root. A file under two of the paths is checked twice but listed once.
     pub fn walk<R: Send>(
         &self,
         options: &Options,
@@ -172,15 +170,13 @@ impl Root {
         Ok(found.into_iter().map(|(result, path)| (path, result)).collect())
     }
 
-    /// The text of `path` from the root where the root contains it, or else as it is.
+    /// Formats `path` relative to the root, or as it is where it is outside the root.
     fn relative(&self, path: &Path) -> String {
         display(path.strip_prefix(&self.path).unwrap_or(path))
     }
 }
 
-/// The text of `path` without its `.` parts, so that `./a/b` and `a/b` are reported as the same file.
-///
-/// The separator is always `/`, because the rules split paths on `/` and a glob reads `\` as an escape.
+/// Formats `path` with `/` between its parts and without its `.` parts, or as `.` where it has no other part.
 fn display(path: &Path) -> String {
     let parts: PathBuf = path.components().filter(|c| *c != Component::CurDir).collect();
     match parts.as_os_str().is_empty() {
@@ -190,9 +186,10 @@ fn display(path: &Path) -> String {
     }
 }
 
-/// The text of the regular file at `root/path`, read into `buffer`, with Python's universal newlines.
+/// Reads the file at `path` under `root` into `buffer`, and returns its text with each line break as `\n`.
 ///
-/// It is `None` where the path is not a regular file or cannot be read. Invalid UTF-8 becomes U+FFFD. The size comes from the open file, so the file is stat'ed once.
+/// It returns `None` where the file cannot be read or is not a regular file. It replaces each sequence of bytes that is
+/// not UTF-8 with U+FFFD.
 pub fn read<'a>(root: &Path, path: &str, buffer: &'a mut Vec<u8>) -> Option<Cow<'a, str>> {
     let file = File::open(root.join(path)).ok()?;
     let metadata = file.metadata().ok()?;

@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 use crate::lex::{self, Lang, Token};
 use crate::patterns::{self, Found, Paragraph, Rules};
 use crate::python::docstrings;
-use crate::rules::Ruleset;
+use crate::rules::{Kind, Ruleset};
 use crate::{Lines, Output, py_space};
 
 /// Lowercase words, one of which a sentence or a clause of English nearly always has and a list of names does not.
@@ -38,9 +38,12 @@ fn test_file(path: &str) -> bool {
         || regex!(r"\.(?:test|spec)\.[cm]?[jt]sx?$").is_match(path)
 }
 
-/// The text of the literal `literal` of `lang`, without its prefix, its quotes and its escapes.
+/// Turns the string literal `literal` of `lang` into the text that it reads as, without its prefix and quotes.
 ///
-/// Each placeholder and span of code stands as the word `X`.
+/// - An escape of a line break, a tab or a quote becomes the character that it stands for, and an escaped line break
+///   joins two lines.
+/// - A placeholder such as `{name}`, `${name}` or `%s` is the word `X`, as a span of code is.
+/// - A doubled brace of a format string is a parenthesis, so that it is not taken for a placeholder.
 fn body(literal: &str, lang: Lang) -> String {
     let body = literal.trim_start_matches(|c: char| c.is_ascii_alphabetic() || c == '#');
     let body = body.trim_start_matches(['"', '\'', '`']).trim_end_matches(['"', '\'', '`', '#']);
@@ -86,8 +89,10 @@ fn statement(text: &str, start: usize, end: usize) -> bool {
     !previous.ends_with(['(', '[', '{', ',', '\\', '"', '\'', '+', '=', '%'])
 }
 
-/// The broken rules of each literal of the file at `path` that is shaped like a sentence, outside tests and the
-/// docstrings of Python.
+/// Checks each string literal of the file at `path` that reads as a sentence, and reports the rules that it breaks.
+///
+/// A file of tests is skipped, and so are a Rust item marked as a test, a Python docstring and a Python string that is
+/// a statement of its own.
 fn check(rules: &'static Rules, path: &str, text: &str) -> Vec<Found> {
     let Some(lang) = Lang::of_name(path.rsplit('/').next().unwrap_or(path)).filter(|&lang| reads(lang)) else {
         return Vec::new();
@@ -164,17 +169,17 @@ pub type FileReport = (String, BTreeSet<&'static str>);
 impl Check {
     pub fn new(ruleset: &Ruleset) -> Result<Check, String> {
         let rules = Rules::parse(ruleset.strings.as_deref().unwrap_or_default(), "strings.txt")?;
-        Ok(Check { rules, name: ruleset.name.clone(), advice: ruleset.strings_advice.clone() })
+        Ok(Check { rules, name: ruleset.name.clone(), advice: ruleset.advice(Kind::Strings).to_string() })
     }
 
-    /// The report of the file at `path` with `text`.
+    /// Checks the string literals of the file at `path`, whose text is `text`, and formats a line for each broken rule.
     pub fn file(&self, path: &str, text: &str) -> FileReport {
         let found = check(self.rules, path, text);
         let lines = found.iter().map(|(line, rule, hit, _)| format!("{path}:{line}: reject: {rule}: {hit}\n"));
         (lines.collect(), found.iter().map(|f| f.1).collect())
     }
 
-    /// The report of every file, in order of path, then the advice of each rule found and the strings advice.
+    /// Joins the reports of every file, and prints the advice of each broken rule and of the ruleset on stderr.
     pub fn finish<'a>(&self, reports: impl Iterator<Item = &'a FileReport>) -> Output {
         let mut out = Output::default();
         let mut names = BTreeSet::new();

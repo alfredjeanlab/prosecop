@@ -9,15 +9,16 @@ use crate::walk::{Options, Root};
 const WORDS: &str = "kept  # a vague participle\nheld except lib/vendored/  # a vague participle\n\
                      made allow made_up  # a vague participle\n=least  # a vague bound\n";
 
-/// A ruleset of only [`WORDS`].
+/// Builds the ruleset `test@1`, whose only rules are the forbidden words of [`WORDS`].
 fn ruleset() -> Ruleset {
     Ruleset {
         name: "test@1".into(),
         identifiers: Some(WORDS.into()),
         docs: None,
         strings: None,
-        identifiers_advice: "Rename it.\n".into(),
-        strings_advice: String::new(),
+        rust: None,
+        python: None,
+        advice: ["Rename it.\n".into(), String::new(), String::new(), String::new(), String::new()],
     }
 }
 
@@ -25,7 +26,7 @@ fn ruleset() -> Ruleset {
 struct Tree(PathBuf);
 
 impl Tree {
-    /// A git work tree whose index tracks each `(path, text)` of `files`.
+    /// Creates a tree of `files`, each a path and its text, as a git work tree whose files are all staged.
     fn new(files: &[(&str, &str)]) -> Tree {
         let tree = Tree::plain(files);
         for args in [&["init", "-q"][..], &["add", "-A"]] {
@@ -34,7 +35,9 @@ impl Tree {
         tree
     }
 
-    /// A directory outside of any git work tree, with each `(path, text)` of `files`.
+    /// Creates a tree of `files`, each a path and its text, outside a git work tree.
+    ///
+    /// Its name has the process ID and a counter, so that tests running at once do not share a tree.
     fn plain(files: &[(&str, &str)]) -> Tree {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let name = format!("prosecop-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
@@ -76,7 +79,7 @@ impl Drop for Tree {
     }
 }
 
-/// The lines that the check of identifiers prints for the one file `path` with `text`.
+/// Returns the lines that the check of identifiers reports with [`ruleset`] for the one file `path` with `text`.
 fn code(path: &str, text: &str) -> Vec<String> {
     Tree::new(&[(path, text)]).code(&[]).stdout.lines().map(String::from).collect()
 }
@@ -85,6 +88,14 @@ fn code(path: &str, text: &str) -> Vec<String> {
 fn docs(path: &str, text: &str) -> Vec<String> {
     let tree = Tree::new(&[(path, text)]);
     let out = tree.run(&["claude@5/docs.txt", tree.0.join(path).to_str().unwrap()]).stdout;
+    let rule = |l: &str| l.splitn(5, ": ").take(3).collect::<Vec<_>>().join(": ");
+    out.lines().map(|l| rule(l.strip_prefix(path).unwrap().strip_prefix(':').unwrap())).collect()
+}
+
+/// The rules that the ruleset `rules` reports for the one file `path` with `text`, each as `line: verdict: rule`.
+fn shape(rules: &str, path: &str, text: &str) -> Vec<String> {
+    let tree = Tree::new(&[(path, text)]);
+    let out = tree.run(&[rules, tree.0.join(path).to_str().unwrap()]).stdout;
     let rule = |l: &str| l.splitn(5, ": ").take(3).collect::<Vec<_>>().join(": ");
     out.lines().map(|l| rule(l.strip_prefix(path).unwrap().strip_prefix(':').unwrap())).collect()
 }
@@ -156,13 +167,149 @@ fn the_built_in_ruleset_parses_every_word_with_a_reason() {
 fn docs_checks_the_shape_of_a_rust_doc() {
     let long = "/// Line.\n///\n".repeat(20) + "fn f() {}\n";
     assert!(docs("x.rs", &long).is_empty());
-    assert_eq!(docs("x.rs", "/// One. Two.\nfn f() {}\n"), ["1: reject: summary"]);
+    assert!(docs("x.rs", "/// One. Two.\nfn f() {}\n").is_empty());
     assert_eq!(docs("x.rs", "/// The test.\n#[test]\nfn f() {}\n"), Vec::<String>::new());
     assert!(docs("tests/x.rs", "//! A test module.\n").is_empty());
     let each = "/// One.\n///\n/// It reads each row and each column.\nfn f() {}\n";
     assert_eq!(docs("x.rs", each), ["3: reject: each chain"]);
     let words = "/// One.\n///\n/// It".to_string() + &" reads".repeat(30) + ".\nfn f() {}\n";
     assert_eq!(docs("x.rs", &words), ["3: reject: long sentence"]);
+}
+
+#[test]
+fn rust_checks_the_summary_of_a_doc() {
+    assert_eq!(shape("rust", "x.rs", "/// One. Two.\nfn f() {}\n"), ["1: reject: rust_summary_sentence"]);
+    assert!(shape("rust", "x.rs", "/// - One. Two.\nfn f() {}\n").is_empty());
+    let long = format!("/// It{}.\nfn f() {{}}\n", " reads".repeat(25));
+    assert_eq!(shape("rust", "x.rs", &long), ["1: reject: rust_summary_words"]);
+    assert!(shape("rust", "x.rs", &long.replace("///", "//!")).is_empty());
+    assert!(shape("rust", "x.rs", "/// One.\n///\n/// Two. Three.\nfn f() {}\n").is_empty());
+}
+
+#[test]
+fn rust_rejects_the_docs_of_tests() {
+    assert_eq!(shape("rust", "x.rs", "/// The test.\n#[test]\nfn f() {}\n"), ["1: reject: rust_no_test_docs"]);
+    let attributed = "/// The test.\n#[tokio::test]\n#[ignore]\nasync fn f() {}\n";
+    assert_eq!(shape("rust", "x.rs", attributed), ["1: reject: rust_no_test_docs"]);
+    assert!(shape("rust", "x.rs", "/// Helps a test.\n#[cfg(test)]\nfn f() {}\n").is_empty());
+    assert_eq!(shape("rust", "tests/x.rs", "//! A test module.\n"), ["1: reject: rust_no_test_module_docs"]);
+    assert_eq!(shape("rust", "src/tests.rs", "//! A test module.\n"), ["1: reject: rust_no_test_module_docs"]);
+    assert!(shape("rust", "src/x.rs", "//! A module.\n").is_empty());
+}
+
+/// What `rust` reports for the one doc `doc` of `item`, each as `rule: message`.
+fn item_doc(doc: &str, item: &str) -> Vec<String> {
+    let tree = Tree::new(&[("x.rs", &format!("/// {doc}\n{item}\n"))]);
+    let out = tree.run(&["rust", "x.rs"]).stdout;
+    out.lines().map(|l| l.splitn(4, ": ").skip(2).collect::<Vec<_>>().join(": ")).collect()
+}
+
+#[test]
+fn rust_rejects_a_question_word_that_starts_the_doc_of_a_type() {
+    let noun = "start with \"The\" or \"A/An\" and a noun phrase that describes its value, not one that only repeats \
+                its name";
+    let found = item_doc("What a parser reads.", "pub struct Parser;");
+    assert_eq!(found, [format!("rust_struct_doc: the doc of a struct may not start with \"What\", so {noun}")]);
+    assert!(item_doc("Where it goes.", "pub(crate) struct HTTPServer {}")[0].ends_with(noun));
+    let found = item_doc("How a parse fails.", "enum ParseError {}");
+    assert_eq!(
+        found,
+        ["rust_enum_doc: the doc of an enum may not start with \"How\", so start with \"Error returned …\""]
+    );
+    assert!(item_doc("Whether it is on.", "enum Order { A }")[0].ends_with(noun));
+    let found = item_doc("What renders.", "pub trait HTTPRender {}");
+    assert!(
+        found[0].starts_with("rust_trait_doc: the doc of a trait may not start with \"What\", so start with \"Types")
+    );
+    assert!(found[0].ends_with("\"An HTTP render is …\" or \"An HTTP render represents …\""), "{found:?}");
+    assert!(item_doc("A parser of rows.", "pub struct Parser;").is_empty());
+    assert!(item_doc("What a parser reads.", "pub const PARSER: u8 = 1;").is_empty());
+}
+
+#[test]
+fn rust_rejects_a_noun_phrase_of_of_that_starts_the_doc_of_a_function() {
+    let verb = "start with a verb explaining what the function does, also considering anything not obvious from its signature. Do not use a filler verb before the same noun phrase";
+    let found = item_doc("The rows of a table.", "pub fn rows(&self) -> Vec<Row> {");
+    assert_eq!(found, [format!("rust_fn_doc: the doc of a function may not start with \"The … of …\", so {verb}")]);
+    let found = item_doc(
+        "The first sixty characters of `s`, quoted.",
+        "    pub(crate) async fn head(\n        &self,\n    ) -> String\n    where\n        T: Ord,\n    {",
+    );
+    assert!(found[0].ends_with(verb), "{found:?}");
+    assert!(item_doc("The text\n/// of a check.", "fn f() {}")[0].ends_with(verb));
+    let found = item_doc("A check of emptiness.", "fn is_empty(&self) -> bool {");
+    assert!(found[0].ends_with("so start with \"Whether …\" because it returns a bool"), "{found:?}");
+    assert!(item_doc("A list of flags.", "fn rows(&self) -> Option<bool> {")[0].ends_with(verb));
+    // A filler verb before the same noun phrase of "the" is rejected, but one before "a" or "an" is allowed.
+    let found = item_doc("Finds the end of the run at `i`.", "fn end() {}");
+    assert!(found[0].contains("may not start with \"Finds the … of …\""), "{found:?}");
+    assert!(item_doc("Looks up the advice of a rule.", "fn advice() {}")[0].contains("\"Looks up the … of …\""));
+    assert!(item_doc("Gives the name of the rule.", "fn name() {}")[0].contains("\"Gives the … of …\""));
+    assert!(item_doc("Takes the text of a file.", "fn take() {}")[0].contains("\"Takes the … of …\""));
+    assert!(item_doc("Returns a name of the file.", "fn name() {}").is_empty());
+    assert!(item_doc("Appends the lines of `reports` to `out`.", "fn join() {}").is_empty());
+    // The "of" belongs to the head noun only where at most three words come between it and the article.
+    assert!(item_doc("A git work tree whose index tracks each `(path, text)` of `files`.", "fn new() {}").is_empty());
+    assert!(item_doc("Each row of `t`, sorted.", "fn rows() {}").is_empty());
+    assert!(item_doc("The root at `path`.", "fn at() {}").is_empty());
+    assert!(item_doc("The rows, each of them sorted.", "fn rows() {}").is_empty());
+    assert!(item_doc("The rows in `a.of`.", "fn rows() {}").is_empty());
+    assert!(item_doc("Anything of note.", "fn rows() {}").is_empty());
+}
+
+#[test]
+fn python_checks_the_summary_of_a_docstring_and_rejects_the_docs_of_tests() {
+    let doc = "def f():\n    \"\"\"One. Two.\"\"\"\n";
+    assert_eq!(shape("python", "x.py", doc), ["2: reject: python_summary_sentence"]);
+    let module = "\"\"\"A test module.\"\"\"\n";
+    assert_eq!(shape("python", "tests/test_x.py", module), ["1: reject: python_no_test_module_docs"]);
+    assert_eq!(shape("python", "pkg/test_x.py", module), ["1: reject: python_no_test_module_docs"]);
+    assert!(shape("python", "pkg/x.py", module).is_empty());
+    let tests = "class TestX:\n    \"\"\"The tests of X.\"\"\"\n\n    def test_y(self):\n        \"\"\"It works.\"\"\"\n\n\
+                 async def test_z():\n    \"\"\"It works.\"\"\"\n\ndef testable():\n    \"\"\"It works.\"\"\"\n";
+    assert_eq!(shape("python", "x.py", tests), ["5: reject: python_no_test_docs", "8: reject: python_no_test_docs"]);
+}
+
+#[test]
+fn a_rule_whose_name_is_commented_out_is_off() {
+    let tree = Tree::new(&[
+        ("x.rs", "/// Checks it.\n#[test]\nfn f() {}\n"),
+        ("y.py", "def test_y():\n    \"\"\"It.\"\"\"\n"),
+    ]);
+    let rules = tree.0.join("rules");
+    std::fs::create_dir_all(&rules).unwrap();
+    let rust = include_str!("rules/rust/rust.txt").replace("\nrust_no_test_docs", "\n# rust_no_test_docs");
+    let python = include_str!("rules/python/python.txt").replace("\npython_no_test_docs", "\n# python_no_test_docs");
+    std::fs::write(rules.join("rust.txt"), rust).unwrap();
+    std::fs::write(rules.join("python.txt"), python).unwrap();
+    assert_eq!(tree.run(&[rules.to_str().unwrap()]).stdout, "");
+    assert!(tree.run(&["rust"]).stdout.starts_with("x.rs:1: reject: rust_no_test_docs:"));
+    assert!(tree.run(&["python"]).stdout.starts_with("y.py:2: reject: python_no_test_docs:"));
+}
+
+#[test]
+fn a_rules_file_of_named_rules_rejects_a_name_that_it_does_not_know() {
+    let tree = Tree::new(&[]);
+    std::fs::write(tree.0.join("rust.txt"), "# A comment.\n\npython_summary_words\n").unwrap();
+    let error = tree.try_run(&[tree.0.join("rust.txt").to_str().unwrap()]).err().unwrap();
+    assert!(error.ends_with("rust.txt:3: python_summary_words is not a rule of this file, whose rules are:\n  \
+                             rust_summary_sentence\n  rust_summary_words\n  rust_no_test_module_docs\n  rust_no_test_docs\n  \
+                             rust_struct_doc\n  rust_enum_doc\n  rust_trait_doc\n  rust_fn_doc"));
+}
+
+#[test]
+fn the_built_in_rules_file_of_each_language_lists_every_rule_of_it() {
+    for ruleset in ["rust", "python"] {
+        let (rules, _) = rules::resolve(ruleset).unwrap();
+        let text = rules.rust.or(rules.python).unwrap();
+        let file_rules: Vec<&str> =
+            text.lines().map(|l| l.trim_start_matches("# ")).filter(|l| l.starts_with(ruleset)).collect();
+        let tree = Tree::new(&[]);
+        let file = tree.0.join(format!("{ruleset}.txt"));
+        std::fs::write(&file, "unknown\n").unwrap();
+        let error = tree.try_run(&[file.to_str().unwrap()]).err().unwrap();
+        assert_eq!(file_rules, error.lines().skip(1).map(str::trim).collect::<Vec<_>>());
+    }
 }
 
 #[test]
@@ -202,7 +349,14 @@ fn docs_prints_the_advice_of_a_rule_found_once() {
     let out = tree.run(&["claude@5/docs.txt", tree.0.join("x.rs").to_str().unwrap()]);
     assert!(out.stderr.contains("does not change\".\n    Reword a reason"));
     let tree = Tree::new(&[("x.rs", "/// The row's owner's map.\nfn f() {}\n")]);
+    let out = tree.run(&["claude@5/docs.txt", tree.0.join("x.rs").to_str().unwrap()]);
+    let general = include_str!("rules/claude@5/docs-advice.txt");
+    assert_eq!(out.stderr, format!("Docs of claude@5 found:\n\n{general}"));
+    let tree = Tree::new(&[("x.rs", "/// One.\nfn f() {}\n")]);
     assert!(tree.run(&["claude@5/docs.txt", tree.0.join("x.rs").to_str().unwrap()]).stderr.is_empty());
+    let tree = Tree::new(&[("x.rs", "/// The rows of a table.\nfn f() {}\n")]);
+    let out = tree.run(&["rust", "x.rs"]);
+    assert_eq!(out.stderr, format!("Docs of rust found:\n\n{}", include_str!("rules/rust/rust-advice.txt")));
 }
 
 #[test]
@@ -224,8 +378,8 @@ fn docs_checks_python_docstrings() {
 
 #[test]
 fn docs_lists_files_by_suffix_outside_excludes_and_skips_suffixes_that_match_nothing() {
-    let bad = "/// One. Two.\nfn f() {}\n";
-    let tree = Tree::new(&[("a/x.rs", bad), ("vendor/y.rs", bad), ("notes.txt", bad)]);
+    let bad = "/// It shows what is typed.\nfn f() {}\n";
+    let tree = Tree::new(&[("a/x.rs", bad), ("vendor/y.rs", bad), ("notes.txt", "/// One. Two.\n")]);
     let out = tree.run(&["claude@5/docs.txt", "--ext", ".rs,.md,py", "--exclude=vendor"]);
     assert_eq!(out.stdout.lines().map(|l| l.split(':').next().unwrap()).collect::<Vec<_>>(), ["a/x.rs"]);
     assert!(out.failed);
@@ -234,8 +388,12 @@ fn docs_lists_files_by_suffix_outside_excludes_and_skips_suffixes_that_match_not
 #[test]
 fn docs_lists_files_by_a_name_in_ext() {
     let bad = "# It shows what is typed.\nFROM x\n";
-    let files =
-        [("Dockerfile", bad), ("deploy/Dockerfile.dev", bad), ("NotDockerfile", bad), ("a.rs", "/// One. Two.\n")];
+    let files = [
+        ("Dockerfile", bad),
+        ("deploy/Dockerfile.dev", bad),
+        ("NotDockerfile", bad),
+        ("a.rs", "/// It shows what is typed.\n"),
+    ];
     let tree = Tree::new(&files);
     let out = tree.run(&["claude@5/docs.txt", "--ext", "Dockerfile"]);
     let paths: Vec<&str> = out.stdout.lines().map(|l| l.split(':').next().unwrap()).collect();
@@ -259,7 +417,10 @@ fn each_kind_rejects_an_unknown_option_and_a_suffix_it_cannot_read() {
 
 #[test]
 fn the_first_argument_names_a_built_in_ruleset_or_a_path_and_may_pick_one_kind() {
-    let tree = Tree::new(&[("a/kept.rs", "/// One. Two.\nfn f() {}\n"), ("notes.md", "It shows what is typed.\n")]);
+    let tree = Tree::new(&[
+        ("a/kept.rs", "/// It shows what is typed.\nfn f() {}\n"),
+        ("notes.md", "It shows what is typed.\n"),
+    ]);
     let lines = |out: Output| {
         out.stdout.lines().map(|l| l.splitn(4, ": ").take(2).collect::<Vec<_>>().join(": ")).collect::<Vec<_>>()
     };
@@ -281,7 +442,7 @@ fn the_first_argument_names_a_built_in_ruleset_or_a_path_and_may_pick_one_kind()
     assert!(tree.try_run(&[docs.to_str().unwrap()]).err().unwrap().contains("has no docs.txt"));
     let error = |args: &[&str]| tree.try_run(args).err().unwrap();
     assert!(error(&["claude@9"]).contains("is not a built-in ruleset or a path.\n\nBuilt-in rulesets:\n  claude@5"));
-    let kinds = "a rules file is identifiers.txt, docs.txt or strings.txt";
+    let kinds = "a rules file is identifiers.txt, docs.txt, strings.txt, rust.txt or python.txt";
     assert!(error(&["claude@5/messages.txt"]).contains(kinds));
     assert!(error(&["claude@5/messages"]).contains(kinds));
     assert!(error(&["--ext", ".rs"]).starts_with("usage:"));
@@ -591,7 +752,9 @@ fn strings_prints_the_advice_of_each_rule_found_and_the_strings_advice() {
     assert!(out.stderr.contains("Consider who will read a message"), "{}", out.stderr);
 }
 
-/// The context of each identifier of `text` that has a word of `told`, `held`, `kept` or `given`, as `name=context`.
+/// Lists the context of each identifier of `text` that has `told`, `held`, `kept` or `given`, as `name=Context`.
+///
+/// An identifier without a context is listed as `name=-`.
 fn contexts(path: &str, text: &str) -> Vec<String> {
     let lang = crate::lex::Lang::of_name(path).unwrap();
     let mut contexts = crate::context::Contexts::new(text, lang);

@@ -3,20 +3,20 @@
 //!
 //! Each violation is reported with the name of its rule.
 //!
-//! A Rust doc and a Python docstring are checked for the rules of prose and shape. Markdown, plain text and the
-//! comments of Makefiles, Dockerfiles and TOML files are checked for house style. A paragraph of any of them is
-//! checked for where its lines break too. A warning never rejects.
+//! A Rust doc and a Python docstring are checked for the rules of prose, and [`crate::shape`] checks their shape.
+//! Markdown, plain text and the comments of Makefiles, Dockerfiles and TOML files are checked for house style.
+//!
+//! A paragraph of any of them is checked for where its lines break too. A warning never rejects.
 
 use std::collections::BTreeSet;
 
 use crate::lex::Lang;
 use crate::patterns::{Found, Paragraph, Rules, list_item, paragraphs};
 use crate::python::docstrings;
-use crate::rules::Ruleset;
+use crate::rules::{Kind, Ruleset};
 use crate::{Lines, Output, py_space};
 
 const SENTENCE_WORDS: usize = 30;
-const SUMMARY_WORDS: usize = 25;
 
 /// The most words of a last line of a paragraph that is too short, which also has at most [`tail_chars`] characters.
 const TAIL_WORDS: usize = 3;
@@ -28,9 +28,9 @@ const DANGLING_WORDS: &[&str] = &[
     "will", "with",
 ];
 
-/// The most characters of a last line of a paragraph that is too short, whose other lines are at most `widest` long.
+/// Scales `widest`, the widest line of a paragraph, to the most characters of a last line that is too short.
 ///
-/// A tail is one eighth of the width that the paragraph wraps at, such as 10 for 80 columns and 15 for 120.
+/// The limit is an eighth of `widest`, but at least 10.
 fn tail_chars(widest: usize) -> usize {
     (widest / 8).max(10)
 }
@@ -39,7 +39,9 @@ fn strip(s: &str) -> &str {
     s.trim_matches(py_space)
 }
 
-/// The text of a doc comment line, as its kind, `/` or `!`, and its text after one optional space.
+/// Splits a line of a Rust doc comment into its kind, `/` or `!`, and its text after one space.
+///
+/// It returns `None` for any other line, including one of four slashes or more, which Rust takes as a plain comment.
 fn doc_line(line: &str) -> Option<(char, &str)> {
     let rest = line.trim_start_matches(py_space).strip_prefix("//")?;
     let kind = rest.chars().next().filter(|c| matches!(c, '/' | '!'))?;
@@ -51,16 +53,18 @@ fn doc_line(line: &str) -> Option<(char, &str)> {
 }
 
 /// A doc comment block, as its kind, the index of its first line and its text lines.
-type Block<'a> = (char, usize, Vec<&'a str>);
+pub type Block<'a> = (char, usize, Vec<&'a str>);
 
-/// The line of `text` that starts at `at`, and the offset of the next line, as `str.split("\n")` splits them.
+/// Splits off the line that starts at `at` of `text` without its line break, and gives the offset of the next line.
 fn line_at(text: &str, at: usize) -> Option<(&str, usize)> {
     let end = at + memchr::memchr(b'\n', text.as_bytes().get(at..)?).unwrap_or(text.len() - at);
     Some((&text[at..end], end + 1))
 }
 
-/// Each doc comment block of `text`, found by searching for `//` rather than by reading lines, since most have none.
-fn blocks(text: &str) -> Vec<Block<'_>> {
+/// Finds each block of doc comments in the Rust source `text`, which is a run of lines of one kind.
+///
+/// A doc comment must start its line, so a `///` after code or in a string literal does not start a block.
+pub fn blocks(text: &str) -> Vec<Block<'_>> {
     let b = text.as_bytes();
     let (mut found, mut from, mut numbers) = (Vec::new(), 0, Lines::new(text));
     while let Some(k) = b.get(from..).and_then(|rest| memchr::memmem::find(rest, b"//")) {
@@ -84,12 +88,11 @@ fn blocks(text: &str) -> Vec<Block<'_>> {
     found
 }
 
-fn classify(kind: char) -> &'static str {
-    if kind == '!' { "module" } else { "item" }
-}
-
-/// The sentences of `joined`, split as `(?<=[.!?])\s+(?=[A-Z\[("X0-9])` splits it.
-fn sentences(joined: &str) -> Vec<&str> {
+/// Splits the text of a paragraph into sentences, without any that is only whitespace.
+///
+/// A sentence ends at a `.`, `!` or `?` before whitespace and a capital letter, a digit, `[`, `(` or `"`. A full stop
+/// before a word in lower case does not end one.
+pub fn sentences(joined: &str) -> Vec<&str> {
     let mut found = Vec::new();
     let (mut from, mut i) = (0, 0);
     let b = joined.as_bytes();
@@ -109,7 +112,7 @@ fn sentences(joined: &str) -> Vec<&str> {
     found
 }
 
-/// The first sixty characters of `s`, quoted.
+/// Quotes the first 60 characters of `s` with an ellipsis, so that a message shows where its sentence starts.
 fn head(s: &str) -> String {
     format!("\"{}…\"", s.chars().take(60).collect::<String>())
 }
@@ -159,25 +162,20 @@ fn wrapped(line: &str) -> bool {
     line.contains(char::is_alphabetic) && !line.starts_with(['<', '#']) && !regex!(r"^\[[^\]]+\]:").is_match(line)
 }
 
-/// Each broken rule of a doc, whose `lines` pair a line number with their text.
+/// Checks each paragraph of a Rust doc or a Python docstring, whose `lines` pair a line number with their text.
 ///
-/// The first sentence of a doc has at most [`SUMMARY_WORDS`] words, unless `what` is `module`.
-fn check_block(rules: &'static Rules, what: &str, lines: &[(usize, &str)]) -> Vec<Found> {
+/// Besides the rules of `rules`, a paragraph is checked for its line breaks, for a sentence of more than
+/// [`SENTENCE_WORDS`] words and for a sentence that repeats "each". A broken rule of a sentence is reported on the
+/// first line of its paragraph.
+fn check_block(rules: &'static Rules, lines: &[(usize, &str)]) -> Vec<Found> {
     let mut found = Vec::new();
-    for (n, lines) in paragraphs(lines.iter().copied()).iter().enumerate() {
+    for lines in paragraphs(lines.iter().copied()) {
         let first = lines[0].0;
-        wrapping(lines, &mut found);
-        let paragraph = Paragraph::new(lines, false);
-        let all = sentences(paragraph.text());
-        if n == 0 && all.len() > 1 && list_item(lines[0].1).is_none() {
-            found.push((first, "summary", "the first paragraph must be one sentence".into(), true));
-        }
-        for (m, s) in all.iter().enumerate() {
+        wrapping(&lines, &mut found);
+        let paragraph = Paragraph::new(&lines, false);
+        for s in sentences(paragraph.text()) {
             let words = s.split(py_space).filter(|w| !w.is_empty()).count();
-            if n == 0 && m == 0 && what != "module" && words > SUMMARY_WORDS {
-                let message = format!("the first sentence must be at most {SUMMARY_WORDS} words, not {words}");
-                found.push((first, "summary", message, true));
-            } else if words > SENTENCE_WORDS {
+            if words > SENTENCE_WORDS {
                 let message = format!("a sentence must be at most {SENTENCE_WORDS} words, not {words}: {}", head(s));
                 found.push((first, "long sentence", message, true));
             }
@@ -191,9 +189,12 @@ fn check_block(rules: &'static Rules, what: &str, lines: &[(usize, &str)]) -> Ve
     found
 }
 
-/// The prose of docstring lines `text` as (line offset, line), without section headings and references, and an
-/// entry's name dropped from its first line.
-fn sections(text: &[String]) -> Vec<(usize, String)> {
+/// Turns the lines of a docstring into the lines of its prose, each with the index of the line that it comes from.
+///
+/// - A heading such as `Returns:` or `Parameters:` is an empty line, which ends a paragraph.
+/// - An entry of a section such as `    name: text` is an empty line and then its text, so each entry is a paragraph.
+/// - A line of the section `Notes` stays whole, and the section `References` is left out.
+pub fn sections(text: &[String]) -> Vec<(usize, String)> {
     let mut lines = Vec::new();
     let mut section: Option<&str> = None;
     for (k, line) in text.iter().enumerate() {
@@ -224,7 +225,7 @@ fn check_python(rules: &'static Rules, source: &str) -> Vec<Found> {
     for doc in docstrings(source, &source_lines) {
         let prose = sections(&doc.text);
         let lines: Vec<(usize, &str)> = prose.iter().map(|(k, line)| (doc.start + k + 1, line.as_str())).collect();
-        found.extend(check_block(rules, classify(doc.kind), &lines));
+        found.extend(check_block(rules, &lines));
     }
     found
 }
@@ -233,15 +234,11 @@ fn check_markdown(rules: &'static Rules, text: &str) -> Vec<Found> {
     check_prose(rules, (1..).zip(text.split('\n').map(|l| if l.starts_with('#') { "" } else { l })))
 }
 
-/// The comments of a Makefile, a Dockerfile or a TOML file, as a number and a text for each line of `text`.
+/// Blanks out all but the comments of a Makefile, a Dockerfile or a TOML file, and pairs each line with its number.
 ///
-/// - A comment is a line whose first character other than whitespace is `#`, without its run of `#` and one space.
-/// - A Makefile line outside a recipe may end with a comment, which starts at a `#` after whitespace.
-/// - A TOML line may end with a comment, which starts at a `#` outside a string.
-/// - A line of code is empty, so that it ends a paragraph of comments.
-/// - A Dockerfile's parser directives and a shebang are not prose, so they are empty too.
-///
-/// A comment after code starts a paragraph, because the comment of the line above it is about other code.
+/// - A line without a comment is an empty line, so that it ends a paragraph.
+/// - A comment after code on its line is a paragraph of its own.
+/// - A line that starts with `#!` is not a comment, and neither is a parser directive at the top of a Dockerfile.
 fn comments(text: &str, lang: Lang) -> Vec<(usize, &str)> {
     // Docker reads parser directives only in the comments before any other line.
     let mut header = lang == Lang::Docker;
@@ -274,9 +271,10 @@ fn comments(text: &str, lang: Lang) -> Vec<(usize, &str)> {
     numbered
 }
 
-/// The offset after the `#` that starts the comment of a TOML `line`, outside its strings.
+/// Finds the offset after the `#` that starts the comment of a line of TOML, or `None` where it does not have one.
 ///
-/// The delimiter of a multi-line string that is still open after `line` is kept in `open` for the next line.
+/// A `#` inside a string does not start a comment. `open` is the closing quotes of a multiline string that is open at
+/// the start of the line, and is updated for the next line.
 fn toml_comment(line: &[u8], open: &mut Option<&'static [u8]>) -> Option<usize> {
     let mut i = 0;
     if let Some(close) = *open {
@@ -299,9 +297,11 @@ fn toml_comment(line: &[u8], open: &mut Option<&'static [u8]>) -> Option<usize> 
     }
 }
 
-/// The end of the TOML string that `close` ends, from `i` of `line` inside it, or `None` where the line ends first.
+/// Finds the offset after `close`, the quotes that end a TOML string from `i` of `line`.
 ///
-/// A backslash escapes the next character of a basic string, which `"` or `"""` quotes.
+/// It returns `None` where the string goes on past the line.
+///
+/// A backslash escapes the next character only in a string of double quotes, since a literal string has no escapes.
 fn toml_string_end(line: &[u8], mut i: usize, close: &[u8]) -> Option<usize> {
     loop {
         let rest = line.get(i..)?;
@@ -316,7 +316,10 @@ fn toml_string_end(line: &[u8], mut i: usize, close: &[u8]) -> Option<usize> {
     }
 }
 
-/// Each broken rule of house style in the paragraphs of `lines`, which pair a line number with its text.
+/// Checks each paragraph of Markdown, plain text or comments, whose `lines` pair a line number with their text.
+///
+/// A paragraph is checked for its line breaks and for the rules that Markdown is checked for, and a span in double
+/// quotes is the word `X`.
 fn check_prose<'a>(rules: &'static Rules, lines: impl IntoIterator<Item = (usize, &'a str)>) -> Vec<Found> {
     let mut found = Vec::new();
     for lines in paragraphs(lines) {
@@ -328,28 +331,43 @@ fn check_prose<'a>(rules: &'static Rules, lines: impl IntoIterator<Item = (usize
 
 fn check_rust(rules: &'static Rules, text: &str) -> Vec<Found> {
     let mut found = Vec::new();
-    for (kind, start, block) in blocks(text) {
-        found.extend(check_block(rules, classify(kind), &(start + 1..).zip(block).collect::<Vec<_>>()));
+    for (_, start, block) in blocks(text) {
+        found.extend(check_block(rules, &(start + 1..).zip(block).collect::<Vec<_>>()));
     }
     found
 }
 
-/// The report of the file at `path`.
+/// Checks the docs of the file at `path` by its language, or reports nothing where its language does not have docs.
 fn check(rules: &'static Rules, path: &str, text: &str) -> FileReport {
-    let mut found = match Lang::of_name(path.rsplit('/').next().unwrap_or(path)) {
+    let found = match Lang::of_name(path.rsplit('/').next().unwrap_or(path)) {
         Some(Lang::Python) => check_python(rules, text),
         Some(Lang::Prose) => check_markdown(rules, text),
         Some(Lang::Rust) => check_rust(rules, text),
         Some(lang @ (Lang::Make | Lang::Docker | Lang::Toml)) => check_prose(rules, comments(text, lang)),
         _ => return FileReport::default(),
     };
-    found.sort_by_key(|f| f.0);
-    let mut out = String::new();
-    for (line, rule, message, rejects) in &found {
-        let verdict = if *rejects { "reject" } else { "warn" };
-        out.push_str(&format!("{path}:{line}: {verdict}: {rule}: {message}\n"));
+    FileReport::new(path, found)
+}
+
+impl FileReport {
+    /// Formats a line for each broken rule of `found` in the file at `path`, in the order of their lines.
+    pub fn new(path: &str, mut found: Vec<Found>) -> FileReport {
+        found.sort_by_key(|f| f.0);
+        let mut out = String::new();
+        for (line, rule, message, rejects) in &found {
+            let verdict = if *rejects { "reject" } else { "warn" };
+            out.push_str(&format!("{path}:{line}: {verdict}: {rule}: {message}\n"));
+        }
+        FileReport { lines: out, rules: found.iter().map(|f| f.1).collect(), rejects: found.iter().any(|f| f.3) }
     }
-    FileReport { lines: out, rules: found.iter().map(|f| f.1).collect(), rejects: found.iter().any(|f| f.3) }
+
+    /// Appends the lines of `reports` to the stdout of `out`, and fails it where any of them rejects.
+    pub fn join<'a>(reports: impl Iterator<Item = &'a FileReport>, out: &mut Output) {
+        for report in reports {
+            out.stdout.push_str(&report.lines);
+            out.failed |= report.rejects;
+        }
+    }
 }
 
 /// The lines that report each broken rule of a file, the names of those rules, and whether one of them rejects it.
@@ -369,20 +387,25 @@ pub fn reads(lang: Lang) -> bool {
 pub struct Check {
     rules: &'static Rules,
     name: String,
+    advice: String,
 }
 
 impl Check {
+    /// Builds the check from the rules of the `docs.txt` of `ruleset`, or from no rules where it does not have one.
     pub fn new(ruleset: &Ruleset) -> Result<Check, String> {
         let rules = Rules::parse(ruleset.docs.as_deref().unwrap_or_default(), "docs.txt")?;
-        Ok(Check { rules, name: ruleset.name.clone() })
+        Ok(Check { rules, name: ruleset.name.clone(), advice: ruleset.advice(Kind::Docs).to_string() })
     }
 
-    /// The report of the file at `path` with `text`.
+    /// Checks the docs of the file at `path`, whose text is `text`.
     pub fn file(&self, path: &str, text: &str) -> FileReport {
         check(self.rules, path, text)
     }
 
-    /// The report of every file, in order of path, then the advice of each rule found that has advice.
+    /// Joins the reports of every file, and prints on stderr the advice of each rule that they break, then the advice
+    /// of the ruleset's `docs-advice.txt`.
+    ///
+    /// A warning does not fail the output, and a rule without advice is not listed.
     pub fn finish<'a>(&self, reports: impl Iterator<Item = &'a FileReport>) -> Output {
         let mut out = Output::default();
         let mut names = BTreeSet::new();
@@ -391,13 +414,17 @@ impl Check {
             out.failed |= report.rejects;
             names.extend(report.rules.iter().copied());
         }
+        let found = !names.is_empty();
         let advice: Vec<(&str, &str)> =
             names.into_iter().map(|name| (name, self.rules.advice(name))).filter(|(_, a)| !a.is_empty()).collect();
-        if !advice.is_empty() {
+        if !advice.is_empty() || found && !self.advice.is_empty() {
             out.stderr += &format!("Docs of {} found:\n", self.name);
             for (name, advice) in advice {
                 out.stderr += &format!("  {name}: {advice}\n");
             }
+        }
+        if found && !self.advice.is_empty() {
+            out.stderr += &format!("\n{}", self.advice);
         }
         out
     }

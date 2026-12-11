@@ -4,15 +4,11 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::context::{Context, Contexts};
 use crate::lex::{self, Lang, Token};
-use crate::rules::Ruleset;
+use crate::rules::{Kind, Ruleset};
 use crate::walk::Options;
 use crate::{Lines, Output};
 
-/// Where a forbidden word is allowed: under the path prefixes in `paths`, inside the compounds in `compounds` and in
-/// the contexts in `contexts`.
-///
-/// A word written `=word` in the list is `exact`, which means that a name of more than one word may have it,
-/// such as `bytes_shown`.
+/// The places where a forbidden word is allowed, and the reason why it is forbidden elsewhere.
 #[derive(Default)]
 struct Scope {
     paths: Vec<String>,
@@ -45,11 +41,10 @@ struct Forbidden {
 }
 
 impl Forbidden {
-    /// The words of the word list `text`, with the words of `forbid` added, then the words of `allow` taken out.
+    /// Parses the word list `text`, which is named `file` in errors, and adds the words of `--forbid` and `--allow`.
     ///
-    /// An entry of `allow` with an underscore, such as `held_kib`, is a compound that allows each word inside it.
-    /// In the word list, an entry of `allow` without an underscore is a context, such as `local`, and `file` names
-    /// the word list where an entry is neither.
+    /// - A word of `--forbid` adds nothing where the list already forbids it.
+    /// - A word of `--allow` is no longer forbidden, and a compound of `--allow` is allowed for each word that it has.
     fn parse(text: &str, file: &str, forbid: &[String], allow: &[String]) -> Result<Forbidden, String> {
         let mut scopes = HashMap::new();
         for (n, line) in text.lines().enumerate() {
@@ -104,7 +99,9 @@ impl Forbidden {
         Ok(Forbidden { scopes, buckets })
     }
 
-    /// The bucket of the words that start with the first two letters of `word`.
+    /// Maps `word` to a bucket by its first two letters without case, or to `None` where either is not an ASCII letter.
+    ///
+    /// A word that has no bucket is never found, so a forbidden word must start with two ASCII letters.
     fn bucket(word: &[u8]) -> Option<usize> {
         let letter = |c: &u8| c.to_ascii_lowercase().checked_sub(b'a').filter(|&c| c < 26).map(usize::from);
         Some(letter(word.first()?)? * 26 + letter(word.get(1)?)?)
@@ -154,7 +151,9 @@ fn words<'a>(name: &'a [u8], mut f: impl FnMut(&'a [u8]) -> bool) -> bool {
 /// The macros are listed only after `fn` outside a test, since a macro that another file defines may make a test.
 type Ident = (usize, String, Context, Option<Vec<String>>);
 
-/// What one file contributes to the report.
+/// The identifiers with forbidden words and the test macros of one file, which wait for the macros of every file.
+///
+/// A file that was not lexed, such as Markdown, has the default scan, so only the directories of its path are checked.
 #[derive(Default)]
 pub struct Scan {
     lexed: bool,
@@ -200,7 +199,7 @@ fn scan(path: &str, text: &str, forbidden: &Forbidden) -> Scan {
     Scan { lexed: true, idents, macros }
 }
 
-/// The names of the macros that `text` defines with a `#[test]` in their body.
+/// Lists the `macro_rules!` macros of `text` whose bodies have a `#[test]`, since an invocation of one may make a test.
 fn test_macros(text: &str) -> Vec<String> {
     if memchr::memmem::find(text.as_bytes(), b"macro_rules!").is_none() {
         return Vec::new();
@@ -216,7 +215,7 @@ fn test_macros(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The names of the macros whose invocations `name! {` in `text` enclose `offset`.
+/// Lists the names of the macros whose invocations in braces, such as `cases! { … }`, enclose `offset` of `text`.
 fn invocations(text: &str, offset: usize) -> Vec<String> {
     let b = text.as_bytes();
     let mut names = Vec::new();
@@ -238,7 +237,7 @@ fn invocations(text: &str, offset: usize) -> Vec<String> {
     names
 }
 
-/// The heading and a line for each of `keys` with its reason.
+/// Formats `heading` and a line under it for each of `keys` with the reason that `reason` gives for it.
 fn reasons<'a>(heading: &str, keys: &BTreeSet<String>, reason: impl Fn(&str) -> &'a str) -> String {
     keys.iter().fold(format!("{heading}\n"), |out, key| out + &format!("  {key}: {}\n", reason(key)))
 }
@@ -256,11 +255,11 @@ pub struct Check {
 }
 
 impl Check {
-    /// The check of the word list of `ruleset`, with the words of `--forbid` and `--allow` of `options`.
+    /// Builds the check from the word list of `ruleset` and the words of `--forbid` and `--allow` in `options`.
     pub fn new(ruleset: &Ruleset, options: &Options) -> Result<Check, String> {
         let list = ruleset.identifiers.as_deref().unwrap_or_default();
         let forbidden = Forbidden::parse(list, "identifiers.txt", &options.forbid, &options.allow)?;
-        Ok(Check { name: ruleset.name.clone(), advice: ruleset.identifiers_advice.clone(), forbidden })
+        Ok(Check { name: ruleset.name.clone(), advice: ruleset.advice(Kind::Identifiers).to_string(), forbidden })
     }
 
     /// Whether a file named `name` is read, which is where the lexer reads its language or it may have a shebang.
@@ -273,7 +272,11 @@ impl Check {
         text.map_or_else(Scan::default, |text| scan(path, text, &self.forbidden))
     }
 
-    /// The report of the scans of every file, by path.
+    /// Reports the forbidden words in the paths of `scans` and in the identifiers that they found, then the reason for
+    /// each word and the advice.
+    ///
+    /// An identifier inside the invocation of a macro that makes tests is skipped, wherever in `scans` the macro is
+    /// defined. The output fails where any word is found.
     pub fn finish(&self, scans: &[(&str, &Scan)]) -> Output {
         let forbidden = &self.forbidden;
         let macros: HashSet<&str> = scans.iter().flat_map(|(_, s)| &s.macros).map(String::as_str).collect();

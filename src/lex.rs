@@ -19,9 +19,10 @@ pub enum Lang {
 }
 
 impl Lang {
-    /// The language of a file by its name, or else by its suffix as `pathlib` finds the suffix.
+    /// Detects the language of a file from its name, or `None` where a check does not read files of that name.
     ///
-    /// A Dockerfile may have a suffix after its name, as in `Dockerfile.dev`.
+    /// Most files are known by their extension, and a Makefile or a Dockerfile by its whole name. A dot at the start of
+    /// a name, as in a hidden file, does not start an extension.
     pub fn of_name(name: &str) -> Option<Lang> {
         match name {
             "Makefile" | "makefile" | "GNUmakefile" => return Some(Lang::Make),
@@ -72,7 +73,7 @@ fn class(c: char) -> (bool, bool) {
     }
 }
 
-/// The character at `i` of `text`, which is a character boundary, and its length.
+/// Returns the character at byte `i` of `text` and its length in bytes, or `\0` and 1 at the end of the text.
 fn char_at(text: &str, i: usize) -> (char, usize) {
     let c = text[i..].chars().next().unwrap_or('\0');
     (c, c.len_utf8())
@@ -101,7 +102,7 @@ const PLAIN: [bool; 256] = {
     table
 };
 
-/// The end of the run of word characters of `text` from `i`.
+/// Skips the word characters at `i`, which are those that Python's `\w` matches, and returns the offset after them.
 pub fn word_end(text: &str, mut i: usize) -> usize {
     let b = text.as_bytes();
     while i < b.len() {
@@ -142,9 +143,9 @@ pub fn closing(b: &[u8], start: usize, open: &[u8], close: &[u8]) -> usize {
     b.len()
 }
 
-/// The end of a quoted literal whose quote is at `q`, where a backslash escapes any character.
+/// Finds the offset after the quote that closes the one at `q`, skipping each character after a backslash.
 ///
-/// It is `None` where the literal is not closed, or where it reaches a newline that `newline` does not allow.
+/// It returns `None` where the text ends first, or where a line ends first and `newline` is false.
 fn quoted(b: &[u8], q: usize, newline: bool) -> Option<usize> {
     let quote = b[q];
     let mut i = q + 1;
@@ -159,7 +160,8 @@ fn quoted(b: &[u8], q: usize, newline: bool) -> Option<usize> {
     None
 }
 
-/// The end of the Rust character literal whose quote is at `q`, matching `'(?:\\.[^'\n]*|[^'\\\n])'`.
+/// Finds the offset after the Rust character literal whose quote is at `q`, or `None` where the quote starts a lifetime
+/// or a label instead.
 fn rust_char(text: &str, q: usize) -> Option<usize> {
     let b = text.as_bytes();
     match *b.get(q + 1)? {
@@ -181,7 +183,9 @@ fn rust_char(text: &str, q: usize) -> Option<usize> {
     }
 }
 
-/// The end of the Rust raw string whose `r` is at `r`, matching `r(#*)"[\s\S]*?"\1`.
+/// Finds the offset after the raw string literal whose `r` is at `r`.
+///
+/// It returns `None` where a string does not follow the `r` and its hashes, or where the string is not closed.
 fn rust_raw(b: &[u8], r: usize) -> Option<usize> {
     let hashes = b[r + 1..].iter().take_while(|&&c| c == b'#').count();
     let open = r + 1 + hashes;
@@ -193,7 +197,8 @@ fn rust_raw(b: &[u8], r: usize) -> Option<usize> {
     Some(open + 1 + memchr::memmem::find(&b[open + 1..], &close)? + close.len())
 }
 
-/// The offset of the first character of `text` from `i` that is not whitespace.
+/// Skips the whitespace at `i` of `text`, which is any character that Python's `str.isspace` accepts, and returns the
+/// offset after it.
 fn after_space(text: &str, mut i: usize) -> usize {
     while i < text.len() {
         let (c, len) = char_at(text, i);
@@ -205,8 +210,10 @@ fn after_space(text: &str, mut i: usize) -> usize {
     i
 }
 
-/// The end of the attribute at `at` and its token, where it matches `#\[\s*(?:\w+::)*test\b[^\]]*\]` or
-/// `#\[\s*cfg\(\s*test\s*\)\s*\]`.
+/// Reads the attribute whose `#` is at `at`, and returns its token and the offset after it where it marks test code.
+///
+/// It returns `None` for any other attribute, including an inner one such as `#![cfg(test)]`. The attribute may be
+/// `#[test]`, a test of a crate such as `#[tokio::test]`, or `#[cfg(test)]` with any whitespace between its parts.
 fn test_attribute(text: &str, at: usize) -> Option<(usize, Token)> {
     let b = text.as_bytes();
     if b.get(at + 1) != Some(&b'[') {
@@ -236,7 +243,9 @@ fn test_attribute(text: &str, at: usize) -> Option<(usize, Token)> {
     }
 }
 
-/// The end of the Python string literal whose first quote is at `q`, in one quote or in three.
+/// Finds the offset after the Python string literal whose first quote is at `q`, which may be triple-quoted.
+///
+/// A triple quote that is not closed is read as an empty string, such as `''`, and then a quote of its own.
 fn python_string(b: &[u8], q: usize) -> Option<usize> {
     let quote = b[q];
     if b[q..].starts_with(&[quote; 3]) {
@@ -326,7 +335,12 @@ fn string(f: &mut impl FnMut(Token), start: usize, end: Option<usize>) -> usize 
     }
 }
 
-/// The end of a string literal that starts with the prefix of letters from `i` to `end`.
+/// Finds the offset after the string literal that the word from `i` to `end` prefixes, such as `rb` in `rb'…'`.
+///
+/// It returns `None` where the word is not the prefix of a string literal.
+///
+/// - A Python prefix has at most two of the letters `r`, `b`, `u` and `f` in either case.
+/// - A Rust prefix is `r` or `br` for a raw string, and `b` for a byte string or a byte.
 fn prefixed(text: &str, lang: Lang, i: usize, end: usize) -> Option<usize> {
     let b = text.as_bytes();
     let prefix = &b[i..end];

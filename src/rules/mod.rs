@@ -3,6 +3,9 @@
 //! A built-in ruleset is named for the writer whose habits it targets, at a generation, such as `claude@5` for the
 //! Claude 5 models. Its files live in a directory of that name and are compiled into the binary. A directory of a
 //! repository's own rules has the same layout, and is named by its path.
+//!
+//! The rulesets `rust` and `python` are named for a language instead. Each turns on the named rules of the docs of its
+//! language, which the [`crate::shape`] check knows.
 
 use std::path::Path;
 
@@ -13,18 +16,29 @@ pub enum Kind {
     Docs,
     /// The string literals of code that are shaped like sentences, such as messages.
     Strings,
+    /// The docs of Rust code, checked for the named rules that a ruleset turns on.
+    Rust,
+    /// The docstrings of Python code, checked for the named rules that a ruleset turns on.
+    Python,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 3] = [Kind::Identifiers, Kind::Docs, Kind::Strings];
+    pub const ALL: [Kind; 5] = [Kind::Identifiers, Kind::Docs, Kind::Strings, Kind::Rust, Kind::Python];
 
-    /// The name of the file of the rules of this kind.
+    /// Maps this kind to the name of its rules file, such as `docs.txt`.
     pub fn file(self) -> &'static str {
         match self {
             Kind::Identifiers => "identifiers.txt",
             Kind::Docs => "docs.txt",
             Kind::Strings => "strings.txt",
+            Kind::Rust => "rust.txt",
+            Kind::Python => "python.txt",
         }
+    }
+
+    /// Derives the name of the advice file from the rules file, as in `docs-advice.txt` for `docs.txt`.
+    pub fn advice_file(self) -> String {
+        self.file().replace(".txt", "-advice.txt")
     }
 
     /// The kind whose file `name` is, with or without its `.txt`.
@@ -33,7 +47,7 @@ impl Kind {
     }
 }
 
-/// A set of rules, by its name, the text of the rules of each kind it has, and its advice for forbidden words.
+/// A set of rules, by its name, with the text of its rules and its advice for each kind that it has.
 #[derive(Default)]
 pub struct Ruleset {
     pub name: String,
@@ -46,34 +60,54 @@ pub struct Ruleset {
     pub docs: Option<String>,
     /// The rules found by pattern in string literals, in the format of `docs`.
     pub strings: Option<String>,
-    /// The advice printed after the forbidden words found.
-    pub identifiers_advice: String,
-    /// The advice printed after the broken rules of strings found.
-    pub strings_advice: String,
+    /// The names of the rules of Rust docs that are on, in the format that `rust/rust.txt` describes.
+    pub rust: Option<String>,
+    /// The names of the rules of Python docstrings that are on, in the format of `rust`.
+    pub python: Option<String>,
+    /// The advice of each kind in the order of [`Kind::ALL`], printed after the broken rules of that kind found.
+    pub advice: [String; 5],
 }
 
 impl Ruleset {
-    /// The text of the rules of `kind`, where this ruleset has them.
+    /// The advice printed after the broken rules of `kind` found, which is empty where the ruleset has none.
+    pub fn advice(&self, kind: Kind) -> &str {
+        &self.advice[kind as usize]
+    }
+
+    /// Selects the rules text that this ruleset has for `kind`, or `None` where it does not have a file of them.
     pub fn rules(&self, kind: Kind) -> Option<&str> {
         match kind {
             Kind::Identifiers => self.identifiers.as_deref(),
             Kind::Docs => self.docs.as_deref(),
             Kind::Strings => self.strings.as_deref(),
+            Kind::Rust => self.rust.as_deref(),
+            Kind::Python => self.python.as_deref(),
         }
     }
 }
 
 /// The built-in rulesets, by name, with the text of their files.
-const BUILT_IN: &[(&str, &[(&str, &str)])] = &[(
-    "claude@5",
-    &[
-        ("identifiers.txt", include_str!("claude@5/identifiers.txt")),
-        ("docs.txt", include_str!("claude@5/docs.txt")),
-        ("strings.txt", include_str!("claude@5/strings.txt")),
-        ("identifiers-advice.txt", include_str!("claude@5/identifiers-advice.txt")),
-        ("strings-advice.txt", include_str!("claude@5/strings-advice.txt")),
-    ],
-)];
+const BUILT_IN: &[(&str, &[(&str, &str)])] = &[
+    (
+        "claude@5",
+        &[
+            ("identifiers.txt", include_str!("claude@5/identifiers.txt")),
+            ("docs.txt", include_str!("claude@5/docs.txt")),
+            ("strings.txt", include_str!("claude@5/strings.txt")),
+            ("identifiers-advice.txt", include_str!("claude@5/identifiers-advice.txt")),
+            ("strings-advice.txt", include_str!("claude@5/strings-advice.txt")),
+            ("docs-advice.txt", include_str!("claude@5/docs-advice.txt")),
+        ],
+    ),
+    ("rust", &[("rust.txt", include_str!("rust/rust.txt")), ("rust-advice.txt", include_str!("rust/rust-advice.txt"))]),
+    (
+        "python",
+        &[
+            ("python.txt", include_str!("python/python.txt")),
+            ("python-advice.txt", include_str!("python/python-advice.txt")),
+        ],
+    ),
+];
 
 /// The ruleset that `arg` names, and the one kind it picks, if it names the file of one.
 ///
@@ -94,14 +128,18 @@ pub fn resolve(arg: &str) -> Result<(Ruleset, Option<Kind>), String> {
             let file = dir.join(name);
             file.exists().then(|| std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display())))
         };
-        let ruleset = Ruleset {
+        let mut ruleset = Ruleset {
             name: dir.display().to_string(),
             identifiers: read(Kind::Identifiers.file()).transpose()?,
             docs: read(Kind::Docs.file()).transpose()?,
             strings: read(Kind::Strings.file()).transpose()?,
-            identifiers_advice: read("identifiers-advice.txt").transpose()?.unwrap_or_default(),
-            strings_advice: read("strings-advice.txt").transpose()?.unwrap_or_default(),
+            rust: read(Kind::Rust.file()).transpose()?,
+            python: read(Kind::Python.file()).transpose()?,
+            advice: Default::default(),
         };
+        for kind in Kind::ALL {
+            ruleset.advice[kind as usize] = read(&kind.advice_file()).transpose()?.unwrap_or_default();
+        }
         if Kind::ALL.into_iter().all(|kind| ruleset.rules(kind).is_none()) {
             return Err(format!("{arg} has no rules: expected {}", files()));
         }
@@ -122,19 +160,20 @@ pub fn resolve(arg: &str) -> Result<(Ruleset, Option<Kind>), String> {
         identifiers: text(Kind::Identifiers.file()),
         docs: text(Kind::Docs.file()),
         strings: text(Kind::Strings.file()),
-        identifiers_advice: text("identifiers-advice.txt").unwrap_or_default(),
-        strings_advice: text("strings-advice.txt").unwrap_or_default(),
+        rust: text(Kind::Rust.file()),
+        python: text(Kind::Python.file()),
+        advice: Kind::ALL.map(|kind| text(&kind.advice_file()).unwrap_or_default()),
     };
     Ok((ruleset, kind))
 }
 
-/// The kind of the rules file at `path`, which `arg` names.
+/// Finds the kind whose rules file `path` names, with or without its `.txt`, or names `arg` in an error.
 fn kind_of(arg: &str, path: &Path) -> Result<Kind, String> {
     let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
     Kind::of_file(&name).ok_or_else(|| format!("{arg}: a rules file is {}", files()))
 }
 
-/// The names of the rules files of every kind, as `a, b or c`.
+/// Lists the names of the rules files of every kind as a phrase of English, such as "a.txt, b.txt or c.txt".
 fn files() -> String {
     let names: Vec<&str> = Kind::ALL.into_iter().map(Kind::file).collect();
     match names.split_last() {

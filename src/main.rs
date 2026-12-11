@@ -22,6 +22,7 @@ mod lex;
 mod patterns;
 mod python;
 mod rules;
+mod shape;
 mod strings;
 #[cfg(test)]
 mod tests;
@@ -32,7 +33,7 @@ use std::io::Write;
 use rules::Kind;
 use std::process::ExitCode;
 
-/// What a command prints, and whether it fails.
+/// The text that a check prints to stdout and to stderr, and whether the command fails.
 #[derive(Default)]
 pub struct Output {
     pub stdout: String,
@@ -57,7 +58,9 @@ impl<'a> Lines<'a> {
         Lines { text: text.as_bytes(), offset: 0, line: 1 }
     }
 
-    /// The line of `offset`, which is at least the offset of the previous call.
+    /// Counts the line breaks before `offset` to give the number of its line, counting from 1.
+    ///
+    /// Each call counts only the line breaks after the offset of the call before, so `offset` may not be less.
     pub fn at(&mut self, offset: usize) -> usize {
         self.line += memchr::memchr_iter(b'\n', &self.text[self.offset..offset]).count();
         self.offset = offset;
@@ -69,7 +72,8 @@ impl<'a> Lines<'a> {
 pub const USAGE: &str = "usage: prosecop RULESET [--ext .rs,.py,...] [--exclude GLOB,...] [--forbid WORD,...] \
 [--allow WORD|COMPOUND,...] [PATH ...]
        prosecop -V|--version
-RULESET is a built-in, such as claude@5, a directory of rules files, or one file of either, such as claude@5/docs.txt or claude@5/docs";
+RULESET is a built-in, such as claude@5, rust or python, a directory of rules files, or one file of either, such as \
+claude@5/docs.txt or claude@5/docs";
 
 /// Checks the files that `args` pick against the ruleset that the first of `args` names.
 ///
@@ -99,6 +103,8 @@ pub fn run(root: &walk::Root, args: &[String]) -> Result<Output, String> {
         Kind::Identifiers => code::reads as fn(lex::Lang) -> bool,
         Kind::Docs => docs::reads,
         Kind::Strings => strings::reads,
+        Kind::Rust => shape::reads_rust,
+        Kind::Python => shape::reads_python,
     };
     for suffix in options.suffixes.iter().flatten() {
         if !kinds.iter().any(|&kind| walk::reads_suffix(suffix, reads(kind))) {
@@ -124,6 +130,11 @@ pub fn check(
         suffixes(Kind::Identifiers).map(|s| code::Check::new(ruleset, options).map(|c| (c, s))).transpose()?;
     let docs = suffixes(Kind::Docs).map(|s| docs::Check::new(ruleset).map(|c| (c, s))).transpose()?;
     let strings = suffixes(Kind::Strings).map(|s| strings::Check::new(ruleset).map(|c| (c, s))).transpose()?;
+    let shape: Vec<(Kind, shape::Check, &Option<Vec<String>>)> = [Kind::Rust, Kind::Python]
+        .into_iter()
+        .filter_map(|kind| Some((kind, suffixes(kind)?)))
+        .map(|(kind, s)| shape::Check::new(ruleset, kind).map(|c| (kind, c, s)))
+        .collect::<Result<_, _>>()?;
     // The walk picks a file where any kind does, so it walks the suffixes of every kind.
     let mut walked = options.clone();
     walked.suffixes = match kinds.iter().any(|k| k.1.is_none()) {
@@ -137,13 +148,17 @@ pub fn check(
         let code = identifiers.as_ref().filter(|c| picks(c.1)).map(|c| (&c.0, code::Check::opens(name)));
         let docs = docs.as_ref().filter(|c| picks(c.1) && lang.is_some_and(docs::reads)).map(|c| &c.0);
         let strings = strings.as_ref().filter(|c| picks(c.1) && lang.is_some_and(strings::reads)).map(|c| &c.0);
-        let opened = code.is_some_and(|c| c.1) || docs.is_some() || strings.is_some();
+        let shape: Vec<Option<&shape::Check>> =
+            shape.iter().map(|c| (picks(c.2) && lang.is_some_and(|l| c.1.reads(l))).then_some(&c.1)).collect();
+        let opened =
+            code.is_some_and(|c| c.1) || docs.is_some() || strings.is_some() || shape.iter().any(Option::is_some);
         let text = opened.then(|| walk::read(&root.path, path, buffer)).flatten();
         let text = text.as_deref();
         (
             code.map(|(check, opens)| check.file(path, text.filter(|_| opens))),
             docs.map(|check| check.file(path, text.unwrap_or_default())),
             strings.map(|check| check.file(path, text.unwrap_or_default())),
+            shape.into_iter().map(|check| check.map(|c| c.file(path, text.unwrap_or_default()))).collect::<Vec<_>>(),
         )
     })?;
     let mut out = Output::default();
@@ -156,6 +171,10 @@ pub fn check(
             }
             Kind::Docs => docs.as_ref().map(|c| c.0.finish(results.iter().filter_map(|r| r.1.1.as_ref()))),
             Kind::Strings => strings.as_ref().map(|c| c.0.finish(results.iter().filter_map(|r| r.1.2.as_ref()))),
+            Kind::Rust | Kind::Python => shape
+                .iter()
+                .position(|c| c.0 == *kind)
+                .map(|k| shape[k].1.finish(results.iter().filter_map(|r| r.1.3[k].as_ref()))),
         };
         let found = found.unwrap_or_default();
         out.stdout += &found.stdout;

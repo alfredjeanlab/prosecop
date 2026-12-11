@@ -1,0 +1,15 @@
+# The named rules that `python` checks Python docstrings for, in the format of `rust/rust.txt`.
+
+# The first paragraph of a docstring is one sentence.
+python_summary_sentence
+
+# The first sentence of the docstring of a function or a class has at most 25 words. A module docstring is exempt.
+python_summary_words
+
+# A test module, which is under `test/` or `tests/` or in a file named `test_*.py` or `tests.py`, does not have a
+# module docstring.
+python_no_test_module_docs
+
+# A test function, whose name is `test` or starts with `test_`, does not have a docstring, because its name is the
+# sentence.
+python_no_test_docs

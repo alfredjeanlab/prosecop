@@ -63,9 +63,9 @@ pub struct Rules {
 pub type Found = (usize, &'static str, String, bool);
 
 impl Rules {
-    /// The rules of `text`, in the format that `claude@5/docs.txt` describes, kept for the rest of the process.
+    /// Parses the rules of the file `file`, whose text is `text`, and finds the groups of each rule from its pattern.
     ///
-    /// A rule's name lives as long as each broken rule found, which outlives one file's check.
+    /// The rules are leaked so that every check and every thread can share them until the process exits.
     pub fn parse(text: &str, file: &str) -> Result<&'static Rules, String> {
         let (mut rules, mut values) = (Vec::<Rule>::new(), Vec::<(String, String)>::new());
         for (n, line) in text.lines().enumerate().map(|(n, l)| (n + 1, l.trim_start())) {
@@ -123,13 +123,15 @@ impl Rules {
         Ok(Box::leak(Box::new(Rules { rules, search, string_groups, group_count })))
     }
 
-    /// The name of each rule that runs its pattern on every paragraph, since its pattern has no string to search for.
     #[cfg(test)]
+    /// Lists the names of the rules that do not have a group, whose patterns run on every paragraph.
     pub fn names_without_groups(&self) -> Vec<&str> {
         self.rules.iter().filter(|rule| rule.groups.is_empty()).map(|rule| rule.name.as_str()).collect()
     }
 
-    /// The advice of the rule named `name`, which is empty where the rule gives none.
+    /// Searches the rules for the one named `name` and gives its advice.
+    ///
+    /// The advice is empty where the rule does not have any or does not exist.
     pub fn advice(&self, name: &str) -> &str {
         self.rules.iter().find(|rule| rule.name == name).map_or("", |rule| rule.advice.as_str())
     }
@@ -214,9 +216,7 @@ fn without_lookahead(pattern: &str) -> String {
 /// Strings, one of which a match has.
 type Group = BTreeSet<Vec<u8>>;
 
-/// What every match of a pattern has in the text of a paragraph.
-///
-/// Each string is in lower case where it is ASCII, since the search for it ignores the case of ASCII.
+/// The strings that every match of a pattern has, as the whole match or as parts of it.
 enum Need {
     /// Every match is one of these strings.
     Exact(Group),
@@ -225,9 +225,10 @@ enum Need {
 }
 
 impl Need {
-    /// The groups of strings that every match has one of, without a group that the empty string is in.
+    /// Turns this need into groups that every match has a string of, keeping only the strings worth searching for.
     ///
-    /// A string that has another string of its group in it is left out, since a paragraph with it has the other.
+    /// - A group that has the empty string is left out, since every text has a string of it.
+    /// - A string that has a shorter string of its group is left out, since a text that has it has the shorter one too.
     fn groups(self) -> Vec<Group> {
         let groups = match self {
             Need::Exact(strings) => vec![strings],
@@ -250,15 +251,15 @@ impl Need {
     }
 }
 
-/// The length of the shortest string of `group`, which is longest where the group matches nothing.
+/// Measures the shortest string of `group`, or gives `usize::MAX` where the group is empty.
 fn shortest(group: &Group) -> usize {
     group.iter().map(Vec::len).min().unwrap_or(usize::MAX)
 }
 
-/// The groups of `groups` that are worth searching for, best first.
+/// Picks the groups worth searching for, preferring the ones whose shortest strings are longest and then the smallest.
 ///
-/// - A group of longer strings is better, since it is found in fewer paragraphs.
-/// - A group of strings with fewer than three bytes is found almost everywhere, so it is kept only as a last resort.
+/// It keeps at most [`GROUP_LIMIT`] groups whose shortest strings have three bytes or more. Where there are none,
+/// it keeps one group whose shortest string has two bytes, since a shorter string is in nearly every paragraph.
 fn selective(mut groups: Vec<Group>) -> Vec<Group> {
     groups.sort_by_key(|group| (Reverse(shortest(group)), group.len()));
     groups.dedup();
@@ -268,7 +269,7 @@ fn selective(mut groups: Vec<Group>) -> Vec<Group> {
     groups
 }
 
-/// The set of the empty string, which every match has.
+/// Makes a group of only the empty string, which every text has.
 fn empty() -> Group {
     BTreeSet::from([Vec::new()])
 }
@@ -339,7 +340,10 @@ fn either(branches: Vec<Need>) -> Need {
     Need::Has(vec![strings])
 }
 
-/// The strings of one character that `class` matches in a paragraph, or `None` where they are too many to list.
+/// Lists each character that `class` matches as a string in lower case, or `None` past [`CROSS_LIMIT`] of them.
+///
+/// A whitespace character other than a space, or a character that folds to a letter of ASCII, is left out, since the
+/// text of a paragraph does not have one.
 fn characters(class: &Class) -> Option<Group> {
     let mut strings = Group::new();
     let mut add = |c: char| {
@@ -355,7 +359,7 @@ fn characters(class: &Class) -> Option<Group> {
     small.then_some(strings)
 }
 
-/// The letter of ASCII that the character `c` outside ASCII matches where case is ignored, such as `s` for `ſ`.
+/// Folds `c` to the ASCII letter that it matches where case is ignored, such as `s` for `ſ`.
 fn fold(c: char) -> Option<char> {
     let folds = lazy!(Vec<(char, char)>, {
         let mut folds = Vec::new();
@@ -388,9 +392,10 @@ pub struct Paragraph {
 }
 
 impl Paragraph {
-    /// The paragraph of `lines`, which pair a line number with its text, without the marker of a list item.
+    /// Joins `lines`, which pair a line number with their text, into a paragraph to match rules against.
     ///
-    /// Where `quotes`, each quotation in double quotes stands as the word `X` too.
+    /// The marker of a list item on the first line is left out. Where `quotes`, a span in double quotes is the word
+    /// `X`, as a span of code is.
     pub fn new(lines: &[(usize, &str)], quotes: bool) -> Paragraph {
         let marker = lines.first().and_then(|line| list_item(line.1)).unwrap_or(0);
         let mut joined = lines.iter().map(|line| line.1).collect::<Vec<_>>().join("\n");
@@ -427,15 +432,16 @@ impl Paragraph {
         &self.text
     }
 
-    /// The number of the line where the offset `at` of the text is.
+    /// Searches the line starts for the line that the offset `at` of the text is on, and gives its number.
     fn line(&self, at: usize) -> usize {
         self.starts[self.starts.partition_point(|&(start, _)| start <= at) - 1].1
     }
 }
 
-/// The paragraphs of `lines`, which pair a line number with its text, without code, tables and fenced blocks.
+/// Splits `lines`, which pair a line number with their text, into paragraphs of lines without their indents.
 ///
-/// A list item is a paragraph of its own, and the text of a line is trimmed of whitespace at either end.
+/// - A blank line ends a paragraph, and so does a list item, which starts the next one.
+/// - A block of code is left out, such as a fenced block, a table or a line indented four spaces outside a list item.
 pub fn paragraphs<'a>(lines: impl IntoIterator<Item = (usize, &'a str)>) -> Vec<Vec<(usize, &'a str)>> {
     let (mut paragraphs, mut current, mut fenced) = (Vec::new(), Vec::<(usize, &str)>::new(), false);
     for (k, line) in lines {
@@ -462,7 +468,7 @@ pub fn paragraphs<'a>(lines: impl IntoIterator<Item = (usize, &'a str)>) -> Vec<
     paragraphs
 }
 
-/// The end of the marker of a list item that starts `line`.
+/// Finds the offset after the marker where `line` is a list item, such as `- ` or `1. `.
 pub fn list_item(line: &str) -> Option<usize> {
     regex!(r"^\s*(?:[-*]|\d+\.)\s+").find(line).map(|m| m.end())
 }

@@ -14,6 +14,8 @@ lint-rust:
 	cargo clippy --workspace --all-targets -- -D warnings
 lint-self: build
 	$(PROSECOP) claude@5 --exclude 'src/rules/*/docs.txt,src/rules/*/strings.txt'
+	$(PROSECOP) rust
+	$(PROSECOP) python
 
 fmt:
 	cargo fmt

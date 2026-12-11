@@ -1,0 +1,36 @@
+# The named rules that `rust` checks Rust doc comments for, in the order they are reported.
+#
+# - A line with the name of a rule turns that rule on.
+# - A line that starts with `#` is a comment, so a rule whose name is commented out is off.
+# - Copy this file into a directory of rules to choose the rules of a repository.
+
+# The first paragraph of a doc is one sentence.
+rust_summary_sentence
+
+# The first sentence of the doc of an item has at most 25 words. The doc of a module is exempt.
+rust_summary_words
+
+# A test module, which is under `tests/` or in a file named `tests.rs`, does not have a module doc.
+rust_no_test_module_docs
+
+# A `#[test]` function does not have a doc comment, because its name is the sentence.
+rust_no_test_docs
+
+# The doc of a struct or a union describes its value, as in "The open brace block …", so it does not start with
+# "What", "How", "Whether" or "Where".
+rust_struct_doc
+
+# The doc of an enum describes its value, so it does not start with "What", "How", "Whether" or "Where".
+rust_enum_doc
+
+# The doc of a trait describes its types, as in "Types that …" or "A view that …", so it does not start with "What",
+# "How", "Whether" or "Where".
+rust_trait_doc
+
+# The doc of a function starts with a verb explaining what it does, also considering what is not obvious from its
+# signature, or with "Whether …" for a `bool`.
+#
+# - Its first clause is not a noun phrase of "A", "An" or "The" whose head noun takes an "of", as in "The name of
+#   the file".
+# - A filler verb before that noun phrase, as in "Finds the name of the file", does not fix it.
+rust_fn_doc

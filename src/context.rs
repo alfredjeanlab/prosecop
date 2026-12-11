@@ -6,7 +6,7 @@
 
 use crate::lex::{Lang, Token};
 
-/// Where an identifier stands in the code, which an entry of a word list may allow by name.
+/// The kind of declaration that an identifier makes or the place where it is used, which a word list may allow.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Context {
     /// A name inside the parameters or the body of a function, which is neither a field nor a function.
@@ -30,13 +30,13 @@ impl Context {
         ("field", Context::Field),
     ];
 
-    /// The context that the word `word` of a word list allows.
+    /// Finds the context that `word` allows in an entry of a word list, such as `field`, or `None` for any other word.
     pub fn of_word(word: &str) -> Option<Context> {
         Self::ALLOWED.iter().find(|(w, _)| *w == word).map(|&(_, context)| context)
     }
 }
 
-/// What a brace or an indented block encloses.
+/// The kind of brace block that is open, which decides the context of an identifier directly inside it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Block {
     Function,
@@ -198,7 +198,10 @@ impl<'a> Contexts<'a> {
         self.blocks.last().is_some_and(|open| open.block == block && open.brackets == self.brackets)
     }
 
-    /// The context of the identifier from `start` to `end`, or `None` where it is a use of a member.
+    /// Classifies the identifier from `start` to `end` by its context, and notes the block that a keyword opens.
+    ///
+    /// It returns `None` for a use of a name that is declared elsewhere, such as after `.` or `::`, or for a key of a
+    /// struct literal.
     fn ident(&mut self, start: usize, end: usize) -> Option<Context> {
         let (text, lang) = (self.text, self.lang);
         let name = &text[start..end];
@@ -321,7 +324,9 @@ fn before(text: &str, at: usize) -> &[u8] {
     text[..at].trim_end().as_bytes()
 }
 
-/// The word of ASCII letters, digits and underscores that ends `text` before `at`, past any whitespace.
+/// Skips any whitespace before `at` and slices out the run of ASCII word characters that ends there, such as a keyword.
+///
+/// The run is empty where the last character before the whitespace is not a word character.
 fn word_before(text: &str, at: usize) -> &str {
     let text = text[..at].trim_end();
     let start = text.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == '_').len();
