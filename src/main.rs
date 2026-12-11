@@ -69,15 +69,16 @@ impl<'a> Lines<'a> {
 }
 
 /// The usage of the command line.
-pub const USAGE: &str = "usage: prosecop RULESET [--ext .rs,.py,...] [--exclude GLOB,...] [--forbid WORD,...] \
-[--allow WORD|COMPOUND,...] [PATH ...]
+pub const USAGE: &str = "usage: prosecop RULESET[,RULESET...] [--ext .rs,.py,...] [--exclude GLOB,...] \
+[--forbid WORD,...] [--allow WORD|COMPOUND,...] [PATH ...]
        prosecop -V|--version
 RULESET is a built-in, such as claude@5, rust or python, a directory of rules files, or one file of either, such as \
-claude@5/docs.txt or claude@5/docs";
+claude@5/docs.txt or claude@5/docs. A list such as claude@5,rust,python checks against each ruleset in one walk";
 
-/// Checks the files that `args` pick against the ruleset that the first of `args` names.
+/// Checks the files that `args` pick against the rulesets that the first of `args` names.
 ///
-/// Each kind of text that the ruleset has rules for is checked, or only the kind of the rules file that it names.
+/// Each kind of text that a ruleset has rules for is checked, or only the kind of the rules file that it names.
+/// The words of `--forbid` join the first check of identifiers, and the words of `--allow` join every one.
 pub fn run(root: &walk::Root, args: &[String]) -> Result<Output, String> {
     if let [flag] = args
         && (flag == "-V" || flag == "--version")
@@ -86,18 +87,25 @@ pub fn run(root: &walk::Root, args: &[String]) -> Result<Output, String> {
         return Ok(Output { stdout, ..Output::default() });
     }
     let first = args.first().filter(|a| !a.starts_with('-')).ok_or(USAGE)?;
-    let (ruleset, picked) = rules::resolve(first)?;
+    let rulesets = rules::resolve_list(first)?;
     let options = walk::Options::parse(&args[1..])?;
     let words = !options.forbid.is_empty() || !options.allow.is_empty();
-    let kinds: Vec<Kind> = match picked {
-        Some(kind) if ruleset.rules(kind).is_none() => return Err(format!("{} has no {}", ruleset.name, kind.file())),
-        Some(kind) => vec![kind],
-        None => {
-            Kind::ALL.into_iter().filter(|&k| ruleset.rules(k).is_some() || k == Kind::Identifiers && words).collect()
+    let mut checks: Vec<(usize, Kind)> = Vec::new();
+    for (index, (ruleset, picked)) in rulesets.iter().enumerate() {
+        match picked {
+            Some(kind) if ruleset.rules(*kind).is_none() => {
+                return Err(format!("{} has no {}", ruleset.name, kind.file()));
+            }
+            Some(kind) => checks.push((index, *kind)),
+            None => checks.extend(Kind::ALL.into_iter().filter(|&k| ruleset.rules(k).is_some()).map(|k| (index, k))),
         }
-    };
-    if words && !kinds.contains(&Kind::Identifiers) {
-        return Err("--forbid and --allow apply only to identifiers".into());
+    }
+    if words && !checks.iter().any(|c| c.1 == Kind::Identifiers) {
+        // The words make a check of identifiers of their own, under the first ruleset that is not limited to a kind.
+        let index = rulesets.iter().position(|r| r.1.is_none());
+        let index = index.ok_or("--forbid and --allow apply only to identifiers")?;
+        let at = checks.iter().position(|c| c.0 >= index).unwrap_or(checks.len());
+        checks.insert(at, (index, Kind::Identifiers));
     }
     let reads = |kind| match kind {
         Kind::Identifiers => code::reads as fn(lex::Lang) -> bool,
@@ -107,76 +115,120 @@ pub fn run(root: &walk::Root, args: &[String]) -> Result<Output, String> {
         Kind::Python => shape::reads_python,
     };
     for suffix in options.suffixes.iter().flatten() {
-        if !kinds.iter().any(|&kind| walk::reads_suffix(suffix, reads(kind))) {
+        if !checks.iter().any(|&(_, kind)| walk::reads_suffix(suffix, reads(kind))) {
             return Err(format!("--ext {suffix}: {first} cannot read {suffix} files"));
         }
     }
-    let kinds: Vec<(Kind, Option<Vec<String>>)> =
-        kinds.into_iter().filter_map(|kind| Some((kind, options.reading(reads(kind))?.suffixes))).collect();
-    check(&ruleset, &kinds, root, &options)
+    let checks: Vec<(&rules::Ruleset, Kind, Option<Vec<String>>)> = checks
+        .into_iter()
+        .filter_map(|(index, kind)| Some((&rulesets[index].0, kind, options.reading(reads(kind))?.suffixes)))
+        .collect();
+    check(&checks, root, &options)
 }
 
-/// Checks the files that `options` pick for each of `kinds`, which pairs a kind with the suffixes that it reads.
+/// The check of one kind of text against the rules of one ruleset.
+enum Checker {
+    Identifiers(code::Check),
+    Docs(docs::Check),
+    Strings(strings::Check),
+    Shape(shape::Check),
+}
+
+/// The report of one [`Checker`] for one file.
+enum Report {
+    Identifiers(code::Scan),
+    /// The report of the check of docs or of the docs of one language, which share a shape.
+    Docs(docs::FileReport),
+    Strings(strings::FileReport),
+}
+
+/// Checks the files that `options` pick for each of `checks`, which pairs a ruleset and a kind with the suffixes that
+/// the kind reads.
 ///
-/// Each file is walked and read once for every kind, and the reports follow the order of `kinds`.
+/// - Each file is walked and read once for every check, and the reports follow the order of `checks`.
+/// - The words of `--forbid` in `options` join only the first check of identifiers, so that each is reported once.
 pub fn check(
-    ruleset: &rules::Ruleset,
-    kinds: &[(Kind, Option<Vec<String>>)],
+    checks: &[(&rules::Ruleset, Kind, Option<Vec<String>>)],
     root: &walk::Root,
     options: &walk::Options,
 ) -> Result<Output, String> {
-    let suffixes = |kind| kinds.iter().find(|k| k.0 == kind).map(|k| &k.1);
-    let identifiers =
-        suffixes(Kind::Identifiers).map(|s| code::Check::new(ruleset, options).map(|c| (c, s))).transpose()?;
-    let docs = suffixes(Kind::Docs).map(|s| docs::Check::new(ruleset).map(|c| (c, s))).transpose()?;
-    let strings = suffixes(Kind::Strings).map(|s| strings::Check::new(ruleset).map(|c| (c, s))).transpose()?;
-    let shape: Vec<(Kind, shape::Check, &Option<Vec<String>>)> = [Kind::Rust, Kind::Python]
-        .into_iter()
-        .filter_map(|kind| Some((kind, suffixes(kind)?)))
-        .map(|(kind, s)| shape::Check::new(ruleset, kind).map(|c| (kind, c, s)))
-        .collect::<Result<_, _>>()?;
-    // The walk picks a file where any kind does, so it walks the suffixes of every kind.
+    let mut forbid = Some(options);
+    let without_forbid = walk::Options { forbid: Vec::new(), ..options.clone() };
+    let checkers: Vec<(Checker, &Option<Vec<String>>)> = checks
+        .iter()
+        .map(|(ruleset, kind, suffixes)| {
+            let checker = match kind {
+                Kind::Identifiers => {
+                    Checker::Identifiers(code::Check::new(ruleset, forbid.take().unwrap_or(&without_forbid))?)
+                }
+                Kind::Docs => Checker::Docs(docs::Check::new(ruleset)?),
+                Kind::Strings => Checker::Strings(strings::Check::new(ruleset)?),
+                Kind::Rust | Kind::Python => Checker::Shape(shape::Check::new(ruleset, *kind)?),
+            };
+            Ok((checker, suffixes))
+        })
+        .collect::<Result<_, String>>()?;
+    // The walk picks a file where any check does, so it walks the suffixes of every check.
     let mut walked = options.clone();
-    walked.suffixes = match kinds.iter().any(|k| k.1.is_none()) {
+    walked.suffixes = match checks.iter().any(|c| c.2.is_none()) {
         true => None,
-        false => Some(kinds.iter().flat_map(|k| k.1.iter().flatten().cloned()).collect()),
+        false => Some(checks.iter().flat_map(|c| c.2.iter().flatten().cloned()).collect()),
     };
     let results = root.walk(&walked, |path, buffer| {
         let name = path.rsplit('/').next().unwrap_or(path);
         let lang = lex::Lang::of_name(name);
         let picks = |s: &Option<Vec<String>>| s.as_ref().is_none_or(|s| s.iter().any(|s| walk::has_suffix(path, s)));
-        let code = identifiers.as_ref().filter(|c| picks(c.1)).map(|c| (&c.0, code::Check::opens(name)));
-        let docs = docs.as_ref().filter(|c| picks(c.1) && lang.is_some_and(docs::reads)).map(|c| &c.0);
-        let strings = strings.as_ref().filter(|c| picks(c.1) && lang.is_some_and(strings::reads)).map(|c| &c.0);
-        let shape: Vec<Option<&shape::Check>> =
-            shape.iter().map(|c| (picks(c.2) && lang.is_some_and(|l| c.1.reads(l))).then_some(&c.1)).collect();
-        let opened =
-            code.is_some_and(|c| c.1) || docs.is_some() || strings.is_some() || shape.iter().any(Option::is_some);
+        let reads = |checker: &Checker| match checker {
+            Checker::Identifiers(_) => true,
+            Checker::Docs(_) => lang.is_some_and(docs::reads),
+            Checker::Strings(_) => lang.is_some_and(strings::reads),
+            Checker::Shape(c) => lang.is_some_and(|l| c.reads(l)),
+        };
+        let picked: Vec<Option<&Checker>> = checkers.iter().map(|(c, s)| (picks(s) && reads(c)).then_some(c)).collect();
+        let opened = picked.iter().flatten().any(|c| !matches!(c, Checker::Identifiers(_)) || code::Check::opens(name));
         let text = opened.then(|| walk::read(&root.path, path, buffer)).flatten();
         let text = text.as_deref();
-        (
-            code.map(|(check, opens)| check.file(path, text.filter(|_| opens))),
-            docs.map(|check| check.file(path, text.unwrap_or_default())),
-            strings.map(|check| check.file(path, text.unwrap_or_default())),
-            shape.into_iter().map(|check| check.map(|c| c.file(path, text.unwrap_or_default()))).collect::<Vec<_>>(),
-        )
+        let reports: Vec<Option<Report>> = picked
+            .into_iter()
+            .map(|checker| {
+                Some(match checker? {
+                    Checker::Identifiers(c) => {
+                        Report::Identifiers(c.file(path, text.filter(|_| code::Check::opens(name))))
+                    }
+                    Checker::Docs(c) => Report::Docs(c.file(path, text.unwrap_or_default())),
+                    Checker::Strings(c) => Report::Strings(c.file(path, text.unwrap_or_default())),
+                    Checker::Shape(c) => Report::Docs(c.file(path, text.unwrap_or_default())),
+                })
+            })
+            .collect();
+        reports
     })?;
     let mut out = Output::default();
-    for (kind, _) in kinds {
-        let found = match kind {
-            Kind::Identifiers => {
-                let scans: Vec<(&str, &code::Scan)> =
-                    results.iter().filter_map(|(path, r)| Some((path.as_str(), r.0.as_ref()?))).collect();
-                identifiers.as_ref().map(|c| c.0.finish(&scans))
+    for (index, (checker, _)) in checkers.iter().enumerate() {
+        let reports = results.iter().filter_map(|(path, r)| Some((path.as_str(), r[index].as_ref()?)));
+        let found = match checker {
+            Checker::Identifiers(c) => {
+                let scans: Vec<(&str, &code::Scan)> = reports
+                    .filter_map(|(path, r)| match r {
+                        Report::Identifiers(scan) => Some((path, scan)),
+                        _ => None,
+                    })
+                    .collect();
+                c.finish(&scans)
             }
-            Kind::Docs => docs.as_ref().map(|c| c.0.finish(results.iter().filter_map(|r| r.1.1.as_ref()))),
-            Kind::Strings => strings.as_ref().map(|c| c.0.finish(results.iter().filter_map(|r| r.1.2.as_ref()))),
-            Kind::Rust | Kind::Python => shape
-                .iter()
-                .position(|c| c.0 == *kind)
-                .map(|k| shape[k].1.finish(results.iter().filter_map(|r| r.1.3[k].as_ref()))),
+            Checker::Docs(c) => c.finish(reports.filter_map(|r| match r.1 {
+                Report::Docs(r) => Some(r),
+                _ => None,
+            })),
+            Checker::Strings(c) => c.finish(reports.filter_map(|r| match r.1 {
+                Report::Strings(r) => Some(r),
+                _ => None,
+            })),
+            Checker::Shape(c) => c.finish(reports.filter_map(|r| match r.1 {
+                Report::Docs(r) => Some(r),
+                _ => None,
+            })),
         };
-        let found = found.unwrap_or_default();
         out.stdout += &found.stdout;
         out.stderr += &found.stderr;
         out.failed |= found.failed;

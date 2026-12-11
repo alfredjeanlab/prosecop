@@ -68,8 +68,9 @@ impl Tree {
     /// What the check of identifiers reports with [`ruleset`] for `args`, run from the directory `dir`.
     fn code_in(&self, dir: &std::path::Path, args: &[&str]) -> Output {
         let options = Options::parse(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>()).unwrap();
-        let kinds = [(Kind::Identifiers, options.suffixes.clone())];
-        crate::check(&ruleset(), &kinds, &Root::at(dir.to_path_buf()), &options).unwrap()
+        let ruleset = ruleset();
+        let checks = [(&ruleset, Kind::Identifiers, options.suffixes.clone())];
+        crate::check(&checks, &Root::at(dir.to_path_buf()), &options).unwrap()
     }
 }
 
@@ -460,6 +461,35 @@ fn the_first_argument_names_a_built_in_ruleset_or_a_path_and_may_pick_one_kind()
     assert_eq!(tree.run(&["--version"]).stdout, version);
     assert!(error(&["-x"]).starts_with("usage:"));
     assert!(error(&["-V", "a"]).starts_with("usage:"));
+}
+
+#[test]
+fn a_list_of_rulesets_reports_what_each_ruleset_reports_in_its_order() {
+    let tree = Tree::new(&[
+        ("a/kept.rs", "/// It shows what is typed.\nfn f() {}\n\n/// The size of a file.\nfn size() {}\n"),
+        ("a/x.py", "def f():\n    \"\"\"It shows what is typed. It is short.\"\"\"\n"),
+    ]);
+    let joined = |rulesets: &[&str]| {
+        let outputs: Vec<Output> = rulesets.iter().map(|r| tree.run(&[r, "a"])).collect();
+        let stdout: String = outputs.iter().map(|o| o.stdout.as_str()).collect();
+        let stderr: String = outputs.iter().map(|o| o.stderr.as_str()).collect();
+        (stdout, stderr, outputs.iter().any(|o| o.failed))
+    };
+    for list in ["claude@5,rust,python", "python,claude@5/docs,rust", "claude@5/docs,claude@5/identifiers"] {
+        let out = tree.run(&[list, "a"]);
+        let rulesets: Vec<&str> = list.split(',').collect();
+        assert_eq!((out.stdout, out.stderr, out.failed), joined(&rulesets), "{list}");
+    }
+    let out = tree.run(&["rust,python", "a", "--forbid", "size"]);
+    assert!(out.stdout.starts_with("a/kept.rs:5: size in size\n"));
+    assert_eq!(out.stdout.matches(" size in size").count(), 1);
+    let error = |args: &[&str]| tree.try_run(args).err().unwrap();
+    assert!(error(&["claude@5,rust,claude@5"]).contains("names the rules of claude@5 more than once"));
+    assert!(error(&["claude@5,claude@5/docs"]).contains("names the rules of claude@5 more than once"));
+    assert!(error(&["claude@5,,rust"]).contains("has an empty ruleset"));
+    assert!(error(&["rust,claude@9"]).starts_with("claude@9 is not a built-in ruleset"));
+    assert!(error(&["rust,python", "--ext", ".md"]).contains("rust,python cannot read .md"));
+    assert!(error(&["claude@5/docs,rust/rust", "--forbid", "size"]).contains("only to identifiers"));
 }
 
 #[test]

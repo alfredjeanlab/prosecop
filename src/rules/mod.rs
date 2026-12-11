@@ -109,6 +109,29 @@ const BUILT_IN: &[(&str, &[(&str, &str)])] = &[
     ),
 ];
 
+/// Resolves `arg` to a list of rulesets, each with one kind where its part of `arg` names a rules file.
+///
+/// - An `arg` that is a path which exists names one ruleset, even where the path has a comma.
+/// - Any other `arg` is a list of rulesets separated by commas, such as `claude@5,rust,python`.
+/// - A ruleset may be in the list only once.
+pub fn resolve_list(arg: &str) -> Result<Vec<(Ruleset, Option<Kind>)>, String> {
+    if Path::new(arg).exists() {
+        return Ok(vec![resolve(arg)?]);
+    }
+    let mut rulesets: Vec<(Ruleset, Option<Kind>)> = Vec::new();
+    for part in arg.split(',').map(str::trim) {
+        if part.is_empty() {
+            return Err(format!("{arg} has an empty ruleset between its commas"));
+        }
+        let (ruleset, kind) = resolve(part)?;
+        if rulesets.iter().any(|(r, k)| r.name == ruleset.name && (k.is_none() || kind.is_none() || *k == kind)) {
+            return Err(format!("{arg} names the rules of {} more than once", ruleset.name));
+        }
+        rulesets.push((ruleset, kind));
+    }
+    Ok(rulesets)
+}
+
 /// Resolves `arg` to a ruleset, and to one kind where `arg` names a rules file.
 ///
 /// - A path that exists is a directory of rules. A path whose directory exists names one rules file in that
