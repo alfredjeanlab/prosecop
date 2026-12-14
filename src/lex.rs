@@ -23,7 +23,7 @@ impl Lang {
     ///
     /// Most files are known by their extension, and a Makefile or a Dockerfile by its whole name. A dot at the start of
     /// a name, as in a hidden file, does not start an extension.
-    pub fn of_name(name: &str) -> Option<Lang> {
+    pub fn from_name(name: &str) -> Option<Lang> {
         match name {
             "Makefile" | "makefile" | "GNUmakefile" => return Some(Lang::Make),
             "Dockerfile" | "Containerfile" => return Some(Lang::Docker),
@@ -259,6 +259,48 @@ fn python_string(b: &[u8], q: usize) -> Option<usize> {
         }
     }
     quoted(b, q, false)
+}
+
+/// Copies the Rust code `text` with each comment, string literal and character literal blanked, so offsets still match.
+///
+/// A blanked byte becomes a space, except a newline, which stays so that lines match too.
+pub fn rust_code(text: &str) -> String {
+    let b = text.as_bytes();
+    let mut code = b.to_vec();
+    let mut i = 0;
+    while i < b.len() {
+        let end = match b[i] {
+            b'/' if b.get(i + 1) == Some(&b'/') => Some(memchr::memchr(b'\n', &b[i..]).map_or(b.len(), |k| i + k)),
+            b'/' if b.get(i + 1) == Some(&b'*') => Some(closing(b, i, b"/*", b"*/")),
+            b'"' => Some(quoted(b, i, true).unwrap_or(b.len())),
+            b'\'' => rust_char(text, i),
+            b'A'..=b'Z' | b'a'..=b'z' | b'_' => {
+                let end = word_end(text, i);
+                let literal = matches!(b.get(end), Some(b'"' | b'\'' | b'#'));
+                match literal.then(|| prefixed(text, Lang::Rust, i, end)).flatten() {
+                    Some(stop) => Some(stop),
+                    None => {
+                        i = end;
+                        continue;
+                    }
+                }
+            }
+            _ => None,
+        };
+        match end {
+            Some(end) => {
+                for c in &mut code[i..end] {
+                    if *c != b'\n' {
+                        *c = b' ';
+                    }
+                }
+                i = end;
+            }
+            None => i += 1,
+        }
+    }
+    // Each blanked range starts and ends at a character boundary, so the code is still UTF-8.
+    String::from_utf8(code).unwrap_or_else(|_| text.to_string())
 }
 
 /// Calls `f` with every identifier and test attribute of `text` outside comments and string literals, and with every

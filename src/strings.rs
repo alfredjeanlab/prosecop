@@ -94,7 +94,7 @@ fn statement(text: &str, start: usize, end: usize) -> bool {
 /// A file of tests is skipped, and so are a Rust item marked as a test, a Python docstring and a Python string that is
 /// a statement of its own.
 fn check(rules: &'static Rules, path: &str, text: &str) -> Vec<Found> {
-    let Some(lang) = Lang::of_name(path.rsplit('/').next().unwrap_or(path)).filter(|&lang| reads(lang)) else {
+    let Some(lang) = Lang::from_name(path.rsplit('/').next().unwrap_or(path)).filter(|&lang| reads(lang)) else {
         return Vec::new();
     };
     if test_file(path) {

@@ -31,7 +31,7 @@ impl Context {
     ];
 
     /// Finds the context that `word` allows in an entry of a word list, such as `field`, or `None` for any other word.
-    pub fn of_word(word: &str) -> Option<Context> {
+    pub fn from_word(word: &str) -> Option<Context> {
         Self::ALLOWED.iter().find(|(w, _)| *w == word).map(|&(_, context)| context)
     }
 }

@@ -20,6 +20,7 @@ mod context;
 mod docs;
 mod lex;
 mod patterns;
+mod possessor;
 mod python;
 mod rules;
 mod shape;
@@ -176,7 +177,7 @@ pub fn check(
     };
     let results = root.walk(&walked, |path, buffer| {
         let name = path.rsplit('/').next().unwrap_or(path);
-        let lang = lex::Lang::of_name(name);
+        let lang = lex::Lang::from_name(name);
         let picks = |s: &Option<Vec<String>>| s.as_ref().is_none_or(|s| s.iter().any(|s| walk::has_suffix(path, s)));
         let reads = |checker: &Checker| match checker {
             Checker::Identifiers(_) => true,

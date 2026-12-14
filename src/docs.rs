@@ -339,7 +339,7 @@ fn check_rust(rules: &'static Rules, text: &str) -> Vec<Found> {
 
 /// Checks the docs of the file at `path` by its language, or reports nothing where its language does not have docs.
 fn check(rules: &'static Rules, path: &str, text: &str) -> FileReport {
-    let found = match Lang::of_name(path.rsplit('/').next().unwrap_or(path)) {
+    let found = match Lang::from_name(path.rsplit('/').next().unwrap_or(path)) {
         Some(Lang::Python) => check_python(rules, text),
         Some(Lang::Prose) => check_markdown(rules, text),
         Some(Lang::Rust) => check_rust(rules, text),

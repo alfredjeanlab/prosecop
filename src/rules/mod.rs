@@ -42,8 +42,14 @@ impl Kind {
     }
 
     /// The kind whose file `name` is, with or without its `.txt`.
-    fn of_file(name: &str) -> Option<Kind> {
+    fn from_file(name: &str) -> Option<Kind> {
         Kind::ALL.into_iter().find(|kind| kind.file() == name || kind.file().strip_suffix(".txt") == Some(name))
+    }
+
+    /// Finds the kind whose rules file `path` names, with or without its `.txt`, or names `arg` in an error.
+    fn from_path(path: &Path, arg: &str) -> Result<Kind, String> {
+        let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+        Kind::from_file(&name).ok_or_else(|| format!("{arg}: a rules file is {}", files()))
     }
 }
 
@@ -145,7 +151,7 @@ pub fn resolve(arg: &str) -> Result<(Ruleset, Option<Kind>), String> {
     if path.exists() || in_dir && !arg.ends_with('/') {
         let (dir, kind) = match path.is_dir() {
             true => (path, None),
-            false => (path.parent().unwrap_or(Path::new(".")), Some(kind_of(arg, path)?)),
+            false => (path.parent().unwrap_or(Path::new(".")), Some(Kind::from_path(path, arg)?)),
         };
         let read = |name: &str| {
             let file = dir.join(name);
@@ -176,7 +182,7 @@ pub fn resolve(arg: &str) -> Result<(Ruleset, Option<Kind>), String> {
             names.join("\n  ")
         ));
     };
-    let kind = file.map(|f| kind_of(arg, Path::new(f))).transpose()?;
+    let kind = file.map(|f| Kind::from_path(Path::new(f), arg)).transpose()?;
     let text = |file: &str| files.iter().find(|(f, _)| *f == file).map(|(_, text)| text.to_string());
     let ruleset = Ruleset {
         name: name.to_string(),
@@ -188,12 +194,6 @@ pub fn resolve(arg: &str) -> Result<(Ruleset, Option<Kind>), String> {
         advice: Kind::ALL.map(|kind| text(&kind.advice_file()).unwrap_or_default()),
     };
     Ok((ruleset, kind))
-}
-
-/// Finds the kind whose rules file `path` names, with or without its `.txt`, or names `arg` in an error.
-fn kind_of(arg: &str, path: &Path) -> Result<Kind, String> {
-    let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
-    Kind::of_file(&name).ok_or_else(|| format!("{arg}: a rules file is {}", files()))
 }
 
 /// Lists the names of the rules files of every kind as a phrase of English, such as "a.txt, b.txt or c.txt".

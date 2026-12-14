@@ -29,7 +29,7 @@ Commit message must be one line (max 80 chars).
 ## Prose
 
   - Comments and docs are ordinary English sentences. A doc comment says what the code and names cannot, such as an
-    invariant, an edge case or a reason, and has no history.
+    invariant or an edge case, and has no history.
   - No telegraphic style. A phrase is never joined by a colon to a fragment, as in "`p` may not have a default:
     modified in place". Write a sentence, "`p` may not have a default because `f` modifies it in place".
   - No nominal style. That means no bare object relative clause ("the file a request writes"), and no negation put on

@@ -62,7 +62,7 @@ impl Forbidden {
                         scope.compounds.push(compound.to_lowercase().split('_').map(String::from).collect())
                     }
                     context if target == Some(false) => {
-                        scope.contexts.push(Context::of_word(context).ok_or_else(|| {
+                        scope.contexts.push(Context::from_word(context).ok_or_else(|| {
                             let contexts: Vec<&str> = Context::ALLOWED.iter().map(|(w, _)| *w).collect();
                             let contexts = contexts.join(", ");
                             format!("{file}:{}: `{context}` is not a context, which is one of {contexts}", n + 1)
@@ -164,7 +164,7 @@ pub struct Scan {
 fn scan(path: &str, text: &str, forbidden: &Forbidden) -> Scan {
     let name = path.rsplit('/').next().unwrap_or(path);
     let shebang = text.starts_with("#!/usr/bin/env python");
-    let lang = Lang::of_name(name).filter(|&lang| reads(lang));
+    let lang = Lang::from_name(name).filter(|&lang| reads(lang));
     let Some(lang) = lang.or(shebang.then_some(Lang::Python)) else {
         return Scan::default();
     };
@@ -264,7 +264,7 @@ impl Check {
 
     /// Whether a file named `name` is opened, as for a language that the lexer reads or a script without a suffix.
     pub fn opens(name: &str) -> bool {
-        Lang::of_name(name).map_or(!name.contains('.'), reads)
+        Lang::from_name(name).map_or(!name.contains('.'), reads)
     }
 
     /// Scans the file at `path`, whose text is `None` where [`Check::opens`] skips the file.

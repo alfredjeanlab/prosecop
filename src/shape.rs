@@ -1,11 +1,13 @@
 //! The check of the docs of one language against the named rules that a ruleset's `rust.txt` or `python.txt` turns on.
 //!
-//! A rule here checks the shape of a doc or where a doc may be, which a pattern of `docs.txt` cannot see. Each rule
+//! A rule here checks the shape of a doc or where a doc may be, which a pattern of `docs.txt` cannot see. A rule may
+//! also check the names of the code, where it needs the code's syntax, as [`crate::possessor`] does. Each rule
 //! is named for its language, so a rules file of one language rejects the name of a rule of another.
 
 use crate::docs::{FileReport, blocks, sections, sentences};
 use crate::lex::Lang;
 use crate::patterns::{Found, Paragraph, list_item, paragraphs, without_code};
+use crate::possessor;
 use crate::python::docstrings;
 use crate::rules::{Kind, Ruleset};
 use crate::{Output, py_space};
@@ -24,6 +26,7 @@ enum Rule {
     RustEnumDoc,
     RustTraitDoc,
     RustFnDoc,
+    RustPossessiveOf,
     PythonSummarySentence,
     PythonSummaryWords,
     PythonNoTestModuleDocs,
@@ -31,7 +34,7 @@ enum Rule {
 }
 
 impl Rule {
-    const ALL: [Rule; 12] = [
+    const ALL: [Rule; 13] = [
         Rule::RustSummarySentence,
         Rule::RustSummaryWords,
         Rule::RustNoTestModuleDocs,
@@ -40,6 +43,7 @@ impl Rule {
         Rule::RustEnumDoc,
         Rule::RustTraitDoc,
         Rule::RustFnDoc,
+        Rule::RustPossessiveOf,
         Rule::PythonSummarySentence,
         Rule::PythonSummaryWords,
         Rule::PythonNoTestModuleDocs,
@@ -57,6 +61,7 @@ impl Rule {
             Rule::RustEnumDoc => "rust_enum_doc",
             Rule::RustTraitDoc => "rust_trait_doc",
             Rule::RustFnDoc => "rust_fn_doc",
+            Rule::RustPossessiveOf => "rust_possessive_of",
             Rule::PythonSummarySentence => "python_summary_sentence",
             Rule::PythonSummaryWords => "python_summary_words",
             Rule::PythonNoTestModuleDocs => "python_no_test_module_docs",
@@ -75,9 +80,11 @@ impl Rule {
     }
 }
 
-/// Returns the language whose docs the check of `kind` reads, which is Python for any kind other than Rust.
-fn lang_of(kind: Kind) -> Lang {
-    if kind == Kind::Rust { Lang::Rust } else { Lang::Python }
+impl Kind {
+    /// Returns the language whose docs the check of this kind reads, which is Python for any kind other than Rust.
+    fn lang(self) -> Lang {
+        if self == Kind::Rust { Lang::Rust } else { Lang::Python }
+    }
 }
 
 /// Whether the Rust check reads the files of `lang`.
@@ -121,9 +128,9 @@ pub struct Check {
 }
 
 impl Check {
-    /// Builds the check of `kind`, Rust or Python, from the rules that the file of that kind in `ruleset` turns on.
+    /// Builds a check for `kind`, Rust or Python, from the rules that the file of that kind in `ruleset` turns on.
     pub fn new(ruleset: &Ruleset, kind: Kind) -> Result<Check, String> {
-        let lang = lang_of(kind);
+        let lang = kind.lang();
         let file = format!("{}/{}", ruleset.name, kind.file());
         let rules = parse(ruleset.rules(kind).unwrap_or_default(), lang, &file)?;
         Ok(Check { lang, rules, name: ruleset.name.clone(), advice: ruleset.advice(kind).to_string() })
@@ -181,6 +188,9 @@ impl Check {
                 self.summary(rules, kind == '!', &lines, &mut found);
             }
         }
+        if self.on(Rule::RustPossessiveOf) {
+            found.extend(possessor::check(text, Rule::RustPossessiveOf.name()));
+        }
         found
     }
 
@@ -236,7 +246,7 @@ impl Check {
                 let clause = text.split([',', '.']).next().unwrap_or_default().trim_start();
                 let noun = regex!(r"^(A|An|The)\s+(?:\S+\s+){0,3}of\b").captures(clause);
                 let filler = regex!(
-                    r"^(Finds|Returns|Gets|Gives|Takes|Looks up|Computes|Evaluates)\s+the\s+(?:\S+\s+){0,3}of\b"
+                    r"^(Finds|Returns|Gets|Gives|Takes|Looks up|Computes|Evaluates|Builds|Locates|Makes|Names)\s+the\s+(?:\S+\s+){0,3}of\b"
                 )
                 .captures(clause);
                 match (noun, filler) {

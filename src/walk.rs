@@ -58,7 +58,7 @@ impl Options {
             list.extend(value.split(',').map(str::trim).filter(|v| !v.is_empty()).map(String::from));
         }
         for suffix in options.suffixes.iter_mut().flatten() {
-            if Lang::of_name(suffix).is_none() {
+            if Lang::from_name(suffix).is_none() {
                 *suffix = format!(".{}", suffix.trim_start_matches('.'));
             }
         }
@@ -81,7 +81,7 @@ impl Options {
 /// Whether the files of `suffix`, such as `.rs` or `Dockerfile`, are of a language that `reads`.
 pub fn reads_suffix(suffix: &str, reads: fn(Lang) -> bool) -> bool {
     let name = if suffix.starts_with('.') { format!("x{suffix}") } else { suffix.to_string() };
-    Lang::of_name(&name).is_some_and(reads)
+    Lang::from_name(&name).is_some_and(reads)
 }
 
 /// Whether the file at `path` has `suffix`, or is named `suffix` with or without a suffix of its own.

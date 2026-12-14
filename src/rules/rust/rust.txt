@@ -36,3 +36,13 @@ rust_trait_doc
 # - It does not start with "Gives", "Takes", "Tells", "Says", "Answers" or "Asks", which are filler before any object,
 #   unless a word of the function's name starts with the same verb, as in "Asks the user" for `ask_user`.
 rust_fn_doc
+
+# A name says "of" only where the word does not mark a possessor that could be the receiver, as in `theme_of(doc)`
+# for `doc.theme()`.
+#
+# - The possessor may be a type or a value of any type, as in `size_of::<T>()`, or an operand next to the receiver, as
+#   in `a.is_prefix_of(b)`.
+# - The "of" may be part of a term, as in `end_of_file`, `power_of_two` or `out_of_range`.
+# - A final "of" may follow two or more words, as in `close_folder_of`.
+# - A foreign name, of an `extern` block, a `#[repr(C)]` struct or a broken case, is exempt.
+rust_possessive_of

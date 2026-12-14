@@ -1,1 +1,4 @@
 Prefer a rewording that keeps a doc a similar length or shorter.
+
+In a name, "of" marks a possessor, and Rust puts a possessor in the receiver where it can, as in `doc.theme()` for
+`theme_of(doc)`.

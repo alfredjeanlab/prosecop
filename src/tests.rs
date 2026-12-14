@@ -101,6 +101,18 @@ fn shape(rules: &str, path: &str, text: &str) -> Vec<String> {
     out.lines().map(|l| rule(l.strip_prefix(path).unwrap().strip_prefix(':').unwrap())).collect()
 }
 
+/// The messages that `rust_possessive_of` reports for the Rust file `text`, each as `line: message`.
+fn possessive(text: &str) -> Vec<String> {
+    let tree = Tree::new(&[("x.rs", text)]);
+    let out = tree.run(&["rust", tree.0.join("x.rs").to_str().unwrap()]).stdout;
+    out.lines()
+        .filter_map(|l| {
+            let (place, message) = l.split_once(": reject: rust_possessive_of: ")?;
+            Some(format!("{}: {message}", place.rsplit(':').next()?))
+        })
+        .collect()
+}
+
 /// The rules that `claude@5/strings.txt` reports for the one file `path` with `text`, each as `line: rule`.
 fn strings(path: &str, text: &str) -> Vec<String> {
     let tree = Tree::new(&[(path, text)]);
@@ -250,6 +262,11 @@ fn rust_rejects_a_noun_phrase_of_of_that_starts_the_doc_of_a_function() {
     let found = item_doc("Evaluates the score of a rule.", "fn score() {}");
     assert!(found[0].contains("\"Evaluates the … of …\""), "{found:?}");
     assert!(item_doc("Evaluates a rule against the text.", "fn check() {}").is_empty());
+    for verb in ["Builds", "Locates", "Makes", "Names"] {
+        let found = item_doc(&format!("{verb} the end of the run."), "fn end() {}");
+        assert!(found[0].contains(&format!("\"{verb} the … of …\"")), "{found:?}");
+    }
+    assert!(item_doc("Builds a check from the rules.", "fn new() {}").is_empty());
     assert!(item_doc("Gives a name to the rule.", "fn name() {}")[0].contains("may not start with \"Gives\""));
     assert!(item_doc("Takes in a token.", "fn next() {}")[0].contains("may not start with \"Takes\""));
     for verb in ["Tells", "Says", "Answers", "Asks"] {
@@ -307,13 +324,95 @@ fn a_rule_whose_name_is_commented_out_is_off() {
 }
 
 #[test]
+fn a_name_whose_of_marks_a_possessor_is_offered_a_rename_that_fits_its_shape() {
+    let text = "impl Kind { pub fn of(token: &Token) -> Kind { Kind } }\n\
+                impl Kind { pub fn of(a: u8, b: u8) -> Self { Kind } }\n\
+                pub fn theme_of(doc: &Doc) -> u8 { 0 }\n\
+                pub fn kind_of(arg: &str, path: &Path) -> Result<Kind, String> { todo!() }\n\
+                impl Doc { pub fn unit_of(&self) -> u8 { 0 } }\n\
+                pub fn tree_of_saves() {}\n\
+                pub fn number_of_values() {}\n\
+                pub fn rows_of_each() {}\n\
+                impl Doc { pub fn of_atom(&self, x: u8) -> Self { Doc } }\n\
+                impl Kind { fn of_file(name: &str) -> Option<Kind> { None } }\n\
+                pub struct RequestOf<T>(T);\n\
+                pub struct Holder { rows_of: u8, of_trait: bool }\n\
+                fn f() { let name_of = 1; }\n\
+                fn g(header_of_page: u8) {}\n\
+                trait Make { fn of(x: u8) -> Self; }\n\
+                pub fn of(doc: &Doc) -> u8 { 0 }\n\
+                impl Kind { fn of_name(name: &str) -> Option<&'static Kind> { None } }\n";
+    assert_eq!(
+        possessive(text),
+        [
+            "1: `Kind::of` returns a `Kind` and could be `impl From<&Token> for Kind` or `from_token`",
+            "2: `Kind::of` returns a `Kind` and could be a constructor such as `new`",
+            "3: `theme_of` marks its possessor `doc` with \"of\" and could be `doc.theme()`",
+            "4: `kind_of` returns a `Kind` and could be a constructor such as `Kind::from_…`",
+            "5: `Doc::unit_of` marks its receiver with \"of\" and could be `unit`",
+            "6: `tree_of_saves` puts its possessor after \"of\" and could be `save_tree`",
+            "7: `number_of_values` counts with \"number of\" and could be `value_count`",
+            "8: `rows_of_each` names a part \"of each\" and could be named for its contents",
+            "9: `Doc::of_atom` returns a `Doc` and could be `with_atom`",
+            "10: `Kind::of_file` returns a `Kind` and could be `from_file`",
+            "11: `RequestOf<…>` repeats its parameter with \"Of\" and could be `Request<…>`",
+            "12: the field `rows_of` marks a possessor with \"of\" and could be `rows`",
+            "12: the field `of_trait` names only a relation and could be named for its contents",
+            "13: the variable `name_of` marks a possessor with \"of\" and could be `name`",
+            "14: `header_of_page` puts its possessor after \"of\" and could be `page_header`",
+            "15: `Make::of` returns a `Self` and could be `from_u8`",
+            "16: `of` names only a relation and could be a method of `Doc` named for its result",
+            "17: `Kind::of_name` starts with \"of\" and could be named for its result",
+        ]
+    );
+}
+
+#[test]
+fn a_name_whose_of_marks_a_type_an_operand_or_no_possessor_passes() {
+    let text = "pub fn size_of<T>() -> usize { 0 }\n\
+                pub fn type_name_of_val<T: ?Sized>(_val: &T) -> &'static str { \"\" }\n\
+                impl TypeId { pub fn of<T: ?Sized + 'static>() -> TypeId { TypeId } }\n\
+                impl Doc {\n\
+                    pub fn is_prefix_of(&self, other: &Doc) -> bool { true }\n\
+                    pub fn index_of(&self, id: &str) -> usize { 0 }\n\
+                    pub fn class_of_record(&self, record: &Record) -> u8 { 0 }\n\
+                    pub fn is_power_of_two(&self) -> bool { true }\n\
+                    pub fn as_slice_of_cells(&self) -> &[u8] { &[] }\n\
+                }\n\
+                pub struct AsOf;\n\
+                pub enum ErrorKind { OutOfMemory, EndOfFile, DayOfWeek }\n\
+                pub const LARGEST_POWER_OF_TEN: u32 = 1;\n\
+                struct EntryInOneOfTheLists;\n\
+                pub fn close_folder_of(path: &Path) {}\n\
+                enum Rule { RustPossessiveOf }\n\
+                fn f() { let day_of_year = 3; }\n";
+    assert!(possessive(text).is_empty());
+}
+
+#[test]
+fn a_foreign_name_a_trait_impl_a_test_and_a_macro_are_not_checked() {
+    let text = "#[repr(C)] pub struct Image { pub size_of_heap: u32 }\n\
+                extern \"C\" { fn map_of(); }\n\
+                pub struct Header { pub SizeOfImage: u32 }\n\
+                #[unsafe(no_mangle)] fn kind_of(x: u8) {}\n\
+                impl Make for Doc { fn of(x: u8) -> Self { Doc } }\n\
+                #[test]\nfn the_kind_of_a_token_is_its_class() {}\n\
+                macro_rules! offset_of { () => {} }\n\
+                cases! { fn theme_of() {} }\n\
+                // fn theme_of(doc: &Doc) {}\n\
+                const NOTE: &str = \"fn theme_of(doc: &Doc) {}\";\n";
+    assert!(possessive(text).is_empty());
+}
+
+#[test]
 fn a_rules_file_of_named_rules_rejects_a_name_that_it_does_not_know() {
     let tree = Tree::new(&[]);
     std::fs::write(tree.0.join("rust.txt"), "# A comment.\n\npython_summary_words\n").unwrap();
     let error = tree.try_run(&[tree.0.join("rust.txt").to_str().unwrap()]).err().unwrap();
     assert!(error.ends_with("rust.txt:3: python_summary_words is not a rule of this file, whose rules are:\n  \
                              rust_summary_sentence\n  rust_summary_words\n  rust_no_test_module_docs\n  rust_no_test_docs\n  \
-                             rust_struct_doc\n  rust_enum_doc\n  rust_trait_doc\n  rust_fn_doc"));
+                             rust_struct_doc\n  rust_enum_doc\n  rust_trait_doc\n  rust_fn_doc\n  \
+                             rust_possessive_of"));
 }
 
 #[test]
@@ -824,7 +923,7 @@ fn strings_prints_the_advice_of_each_rule_found_and_the_strings_advice() {
 ///
 /// An identifier without a context is listed as `name=-`.
 fn contexts(path: &str, text: &str) -> Vec<String> {
-    let lang = crate::lex::Lang::of_name(path).unwrap();
+    let lang = crate::lex::Lang::from_name(path).unwrap();
     let mut contexts = crate::context::Contexts::new(text, lang);
     let mut found = Vec::new();
     crate::lex::tokens(text, lang, |token| {

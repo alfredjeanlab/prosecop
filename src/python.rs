@@ -266,7 +266,7 @@ fn add<'a>(nodes: &mut Vec<Node<'a>>, parent: usize, node: Node<'a>) -> usize {
     index
 }
 
-/// Builds the tree of the statements of `source` as an arena whose first node is the module.
+/// Parses `source` into a tree of statements, stored as an arena whose first node is the module.
 ///
 /// - A decorator is left out.
 /// - An `elif` or an `except` is a child of the statement that it continues, and the body of an `else` or a `finally`
