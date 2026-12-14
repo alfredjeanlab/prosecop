@@ -43,11 +43,25 @@ verdict = reject
 pattern = (?:^|[.!?;]\s+|,\s+(?:but|and|so|since|because|while|where|though|although|or)\s+)(?i:(?:an?|each)\s+\w+'s\s+(?:[\w-]+\s+){0,3}?(?:is|are|has|have|takes|take)\s+(?:an?\s+\w|its\b|[a-z]+ed\b|(?:known|read|shown|given|kept|found|done|set|built|run|written|taken)\b|(?:in|on|at|inside|outside|within)\s))
 advice = Name the problem, as in "`k` is not a string literal", or state the rule as a permission, as in "a dict's key must be a string literal".
 
-# A sentence that starts with an "It" or a "There" whose referent is elsewhere, as in "It is over 64 MB".
+# A sentence that starts with an "It" whose referent is elsewhere, as in "It is over 64 MB", or with a "There" that
+# only says that something exists. A "There" before another verb is an adverb, as in "There, the cursor stops".
 [pronoun opener]
 verdict = reject
-pattern = (?:^|[.!?]\s+)(?:It|There)\s+(?:is|are|was|were|would|will|has|does|can|cannot|could)\b
+pattern = (?:^|[.!?]\s+)(?:It(?:'s\b|\s+[a-z]+\b)|There\s+(?:is|are|was|were|will|would|could|can|cannot|remains?|seems?|exists?|appears?)\b)
 advice = Start with the thing that the sentence is about, since the reader does not know what "It" or "There" stands for.
+
+# Two pronouns in one message that each send the reader back to find a noun, as in "cannot open it because its lock
+# is taken". Two possessives with a comma between them are allowed, as with the rule of docs.
+[vague it]
+verdict = reject
+pattern = (?i)\bit\b[^.!?;]*?\bit\b|\bits\b[^,.;:!?]*?\bit\b
+advice = Consider cutting the message to one clause.\nFor a describing clause, prefer an adjective on the subject instead.\nRemove content that is obvious or redundant where the message appears.
+
+# Three or more of "it" and "its" in one sentence, as in "it failed because its file moved before it was read".
+[it chain]
+verdict = reject
+pattern = (?i)\bit(?:s|'s)?\b(?:[^.!?;]*?\bit(?:s|'s)?\b){2}
+advice = Consider cutting the message to one clause.\nFor a describing clause, prefer an adjective on the subject instead.\nRemove content that is obvious or redundant where the message appears.
 
 # An action narrated as what an input does, as in "a click copies it".
 [narrated input]
