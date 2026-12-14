@@ -2,7 +2,7 @@ lay          # The verb may mean to place, to arrange or to write. The identifie
 laid         # The verb may mean to place, to arrange or to write. The identifier should name the result, such as a layout, an offset or a size.
 lays         # The verb may mean to place, to arrange or to write. The identifier should name the result, such as a layout, an offset or a size.
 beside       # The word gives only a position next to another thing. The identifier should name what the thing is or does.
-made allow made_up  # The verb may mean to build, to allocate, to compute or to cause. The identifier should name the result or the operation itself.
+=made        # The verb may mean to build, to allocate, to compute or to cause. The identifier should name the result or the operation itself.
 makes        # The verb may mean to build, to allocate, to compute or to cause. The identifier should name the result or the operation itself.
 making       # The verb may mean to build, to allocate, to compute or to cause. The identifier should name the result or the operation itself.
 spelled      # The word may refer to the text of a value, its syntax or name. The identifier should name which of these it is, such as a repr or a text.
