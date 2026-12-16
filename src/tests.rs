@@ -262,7 +262,7 @@ fn rust_rejects_a_noun_phrase_of_of_that_starts_the_doc_of_a_function() {
     let found = item_doc("Evaluates the score of a rule.", "fn score() {}");
     assert!(found[0].contains("\"Evaluates the … of …\""), "{found:?}");
     assert!(item_doc("Evaluates a rule against the text.", "fn check() {}").is_empty());
-    for verb in ["Builds", "Locates", "Makes", "Names"] {
+    for verb in ["Builds", "Locates", "Makes", "Names", "Reports"] {
         let found = item_doc(&format!("{verb} the end of the run."), "fn end() {}");
         assert!(found[0].contains(&format!("\"{verb} the … of …\"")), "{found:?}");
     }

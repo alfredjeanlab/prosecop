@@ -246,7 +246,7 @@ impl Check {
                 let clause = text.split([',', '.']).next().unwrap_or_default().trim_start();
                 let noun = regex!(r"^(A|An|The)\s+(?:\S+\s+){0,3}of\b").captures(clause);
                 let filler = regex!(
-                    r"^(Finds|Returns|Gets|Gives|Takes|Looks up|Computes|Evaluates|Builds|Locates|Makes|Names)\s+the\s+(?:\S+\s+){0,3}of\b"
+                    r"^(Finds|Returns|Gets|Gives|Takes|Looks up|Computes|Evaluates|Builds|Locates|Makes|Names|Reports)\s+the\s+(?:\S+\s+){0,3}of\b"
                 )
                 .captures(clause);
                 match (noun, filler) {
