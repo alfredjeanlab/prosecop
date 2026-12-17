@@ -46,3 +46,10 @@ rust_fn_doc
 # - A final "of" may follow two or more words, as in `close_folder_of`.
 # - A foreign name, of an `extern` block, a `#[repr(C)]` struct or a broken case, is exempt.
 rust_possessive_of
+
+# A local or a parameter whose written type is an error, such as `&io::Error`, is not named `why` or `what`.
+#
+# - It is named `err` or `error`, or `exc` or `exception` where the type says so. A local or a closure's parameter may
+#   also be named `e`.
+# - A type that says the same word, as in `why: WhyError`, is exempt.
+rust_error_words

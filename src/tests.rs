@@ -103,11 +103,16 @@ fn shape(rules: &str, path: &str, text: &str) -> Vec<String> {
 
 /// The messages that `rust_possessive_of` reports for the Rust file `text`, each as `line: message`.
 fn possessive(text: &str) -> Vec<String> {
+    rust_messages("rust_possessive_of", text)
+}
+
+/// Runs the ruleset `rust` on the Rust file `text`, and lists what `rule` reports, each as `line: message`.
+fn rust_messages(rule: &str, text: &str) -> Vec<String> {
     let tree = Tree::new(&[("x.rs", text)]);
     let out = tree.run(&["rust", tree.0.join("x.rs").to_str().unwrap()]).stdout;
     out.lines()
         .filter_map(|l| {
-            let (place, message) = l.split_once(": reject: rust_possessive_of: ")?;
+            let (place, message) = l.split_once(&format!(": reject: {rule}: "))?;
             Some(format!("{}: {message}", place.rsplit(':').next()?))
         })
         .collect()
@@ -405,6 +410,51 @@ fn a_foreign_name_a_trait_impl_a_test_and_a_macro_are_not_checked() {
 }
 
 #[test]
+fn an_error_with_a_vague_name_is_offered_the_names_that_fit_its_type_and_binding() {
+    let text = "fn f(why: &module::Error) {}\n\
+                impl X { fn f<T: Into<u8>>(&self, mut why: Box<dyn Error + Send>) {} }\n\
+                fn f(x: u8, why: PyException) {}\n\
+                fn f() { let why: io::Error = g(); }\n\
+                fn f() { let mut why: Box<dyn Iterator<Item = ParseErr>> = g(); }\n\
+                fn f() { g(|why: &IOError| h(why)); g(move |x: u8, why: ExcInfo| 1); }\n\
+                fn f() { let g = |&why: &T::Err| 1; }\n\
+                trait T { fn f(\n    x: u8,\n    why: Error,\n); }\n\
+                fn f(what: WhyError) { let what: Error = g(); }\n";
+    assert_eq!(
+        rust_messages("rust_error_words", text),
+        [
+            "1: the parameter `why` has the error type `&module::Error` and could be `err` or `error`",
+            "2: the parameter `why` has the error type `Box<dyn Error+Send>` and could be `err` or `error`",
+            "3: the parameter `why` has the error type `PyException` and could be `err`, `error`, `exc` or `exception`",
+            "4: the variable `why` has the error type `io::Error` and could be `e`, `err` or `error`",
+            "5: the variable `why` has the error type `Box<dyn Iterator<Item=ParseErr>>` and could be `e`, `err` or \
+             `error`",
+            "6: the closure parameter `why` has the error type `&IOError` and could be `e`, `err` or `error`",
+            "6: the closure parameter `why` has the error type `ExcInfo` and could be `e`, `err`, `error`, `exc` or \
+             `exception`",
+            "7: the closure parameter `why` has the error type `&T::Err` and could be `e`, `err` or `error`",
+            "10: the parameter `why` has the error type `Error` and could be `err` or `error`",
+            "12: the parameter `what` has the error type `WhyError` and could be `err` or `error`",
+            "12: the variable `what` has the error type `Error` and could be `e`, `err` or `error`",
+        ]
+    );
+}
+
+#[test]
+fn a_vague_name_whose_type_is_no_error_or_is_not_written_passes() {
+    let text = "fn f(why: &str, x: Error) {}\n\
+                fn f(why: WhyError, what: &WhatErr, how: Error) {}\n\
+                fn f(why: Exchange, why_not: Error) {}\n\
+                struct S { why: Error }\n\
+                fn f() { let s = S { a: |x| x, why: Error::new() }; }\n\
+                fn f() { let why = Error::new(); let why: u8 = Error::code(); }\n\
+                fn f() { match x { Err(why) => g(why), | A | B => h(a | b, Error) } }\n\
+                // fn f(why: Error) {}\n\
+                const NOTE: &str = \"fn f(why: Error) {}\";\n";
+    assert!(rust_messages("rust_error_words", text).is_empty());
+}
+
+#[test]
 fn a_rules_file_of_named_rules_rejects_a_name_that_it_does_not_know() {
     let tree = Tree::new(&[]);
     std::fs::write(tree.0.join("rust.txt"), "# A comment.\n\npython_summary_words\n").unwrap();
@@ -412,7 +462,7 @@ fn a_rules_file_of_named_rules_rejects_a_name_that_it_does_not_know() {
     assert!(error.ends_with("rust.txt:3: python_summary_words is not a rule of this file, whose rules are:\n  \
                              rust_summary_sentence\n  rust_summary_words\n  rust_no_test_module_docs\n  rust_no_test_docs\n  \
                              rust_struct_doc\n  rust_enum_doc\n  rust_trait_doc\n  rust_fn_doc\n  \
-                             rust_possessive_of"));
+                             rust_possessive_of\n  rust_error_words"));
 }
 
 #[test]

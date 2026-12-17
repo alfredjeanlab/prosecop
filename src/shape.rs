@@ -1,10 +1,12 @@
 //! The check of the docs of one language against the named rules that a ruleset's `rust.txt` or `python.txt` turns on.
 //!
 //! A rule here checks the shape of a doc or where a doc may be, which a pattern of `docs.txt` cannot see. A rule may
-//! also check the names of the code, where it needs the code's syntax, as [`crate::possessor`] does. Each rule
-//! is named for its language, so a rules file of one language rejects the name of a rule of another.
+//! also check the names of the code, where it needs the code's syntax, as [`crate::possessor`] and
+//! [`crate::error_words`] do. Each rule is named for its language, so a rules file of one language rejects the name of a
+//! rule of another.
 
 use crate::docs::{FileReport, blocks, sections, sentences};
+use crate::error_words;
 use crate::lex::Lang;
 use crate::patterns::{Found, Paragraph, list_item, paragraphs, without_code};
 use crate::possessor;
@@ -27,6 +29,7 @@ enum Rule {
     RustTraitDoc,
     RustFnDoc,
     RustPossessiveOf,
+    RustErrorWords,
     PythonSummarySentence,
     PythonSummaryWords,
     PythonNoTestModuleDocs,
@@ -34,7 +37,7 @@ enum Rule {
 }
 
 impl Rule {
-    const ALL: [Rule; 13] = [
+    const ALL: [Rule; 14] = [
         Rule::RustSummarySentence,
         Rule::RustSummaryWords,
         Rule::RustNoTestModuleDocs,
@@ -44,6 +47,7 @@ impl Rule {
         Rule::RustTraitDoc,
         Rule::RustFnDoc,
         Rule::RustPossessiveOf,
+        Rule::RustErrorWords,
         Rule::PythonSummarySentence,
         Rule::PythonSummaryWords,
         Rule::PythonNoTestModuleDocs,
@@ -62,6 +66,7 @@ impl Rule {
             Rule::RustTraitDoc => "rust_trait_doc",
             Rule::RustFnDoc => "rust_fn_doc",
             Rule::RustPossessiveOf => "rust_possessive_of",
+            Rule::RustErrorWords => "rust_error_words",
             Rule::PythonSummarySentence => "python_summary_sentence",
             Rule::PythonSummaryWords => "python_summary_words",
             Rule::PythonNoTestModuleDocs => "python_no_test_module_docs",
@@ -190,6 +195,9 @@ impl Check {
         }
         if self.on(Rule::RustPossessiveOf) {
             found.extend(possessor::check(text, Rule::RustPossessiveOf.name()));
+        }
+        if self.on(Rule::RustErrorWords) {
+            found.extend(error_words::check(text, Rule::RustErrorWords.name()));
         }
         found
     }

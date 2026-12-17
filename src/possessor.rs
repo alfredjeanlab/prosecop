@@ -99,14 +99,11 @@ const COUNTS: &[&str] = &["number", "count", "num", "nr"];
 /// Each one is reported under `rule` with advice that fits the kind of item and its signature.
 pub fn check(text: &str, rule: &'static str) -> Vec<Found> {
     let code = rust_code(text);
-    let tokens = tokens(&code);
-    if !tokens.iter().any(|t| t.text.len() >= 2 && has_possessive(t.text)) {
+    let mut scan = Scan::new(&code, rule);
+    if !scan.tokens.iter().any(|t| t.text.len() >= 2 && has_possessive(t.text)) {
         return Vec::new();
     }
-    let partners = partners(&tokens);
-    let line_starts = std::iter::once(0).chain(memchr::memchr_iter(b'\n', code.as_bytes()).map(|k| k + 1)).collect();
-    let mut scan = Scan { tokens, partners, line_starts, rule, found: Vec::new() };
-    let end = scan.tokens.len();
+    let end = scan.len();
     scan.block(0, end, &Place::Module, false);
     scan.found
 }
@@ -174,7 +171,7 @@ fn has_possessive(name: &str) -> bool {
 }
 
 /// Splits `name` into lowercase words at underscores and changes of case, as in `HTTPServer` to `http server`.
-fn words(name: &str) -> Vec<String> {
+pub fn words(name: &str) -> Vec<String> {
     let chars: Vec<char> = name.chars().collect();
     let mut words: Vec<String> = Vec::new();
     for (k, &c) in chars.iter().enumerate() {
@@ -326,7 +323,7 @@ impl Signature<'_> {
 }
 
 /// The walk of the tokens of one file that collects each name that breaks the rule.
-struct Scan<'a> {
+pub struct Scan<'a> {
     tokens: Vec<Token<'a>>,
     partners: Vec<usize>,
     line_starts: Vec<usize>,
@@ -335,16 +332,33 @@ struct Scan<'a> {
 }
 
 impl<'a> Scan<'a> {
-    fn text(&self, k: usize) -> &'a str {
+    /// Splits `code`, which [`rust_code`] has blanked, into the tokens of a scan that reports under `rule`.
+    pub fn new(code: &'a str, rule: &'static str) -> Scan<'a> {
+        let tokens = tokens(code);
+        let partners = partners(&tokens);
+        let newlines = memchr::memchr_iter(b'\n', code.as_bytes());
+        let line_starts = std::iter::once(0).chain(newlines.map(|k| k + 1)).collect();
+        Scan { tokens, partners, line_starts, rule, found: Vec::new() }
+    }
+
+    pub fn len(&self) -> usize {
+        self.tokens.len()
+    }
+
+    pub fn into_found(self) -> Vec<Found> {
+        self.found
+    }
+
+    pub fn text(&self, k: usize) -> &'a str {
         self.tokens.get(k).map_or("", |t| t.text)
     }
 
-    fn is_name(&self, k: usize) -> bool {
+    pub fn is_name(&self, k: usize) -> bool {
         self.text(k).starts_with(|c: char| c == '_' || c.is_alphabetic())
     }
 
     /// Matches the bracket at `k` to its partner, and returns `k` itself where the token is not a bracket.
-    fn partner(&self, k: usize) -> usize {
+    pub fn partner(&self, k: usize) -> usize {
         match self.partners.get(k) {
             Some(&p) if p != usize::MAX => p,
             _ => k,
@@ -352,7 +366,7 @@ impl<'a> Scan<'a> {
     }
 
     /// Finds the first token at or after `k` whose text is one of `stops`, outside brackets, or else `end`.
-    fn find(&self, mut k: usize, end: usize, stops: &[&str]) -> usize {
+    pub fn find(&self, mut k: usize, end: usize, stops: &[&str]) -> usize {
         while k < end {
             let text = self.text(k);
             if stops.contains(&text) {
@@ -364,7 +378,7 @@ impl<'a> Scan<'a> {
     }
 
     /// Finds the `>` that closes the `<` at `k`, counting angle brackets outside other brackets.
-    fn angle_close(&self, k: usize, end: usize) -> usize {
+    pub fn angle_close(&self, k: usize, end: usize) -> usize {
         let mut depth = 0;
         let mut i = k;
         while i < end {
@@ -386,7 +400,7 @@ impl<'a> Scan<'a> {
     }
 
     /// Splits the tokens from `start` to `end` at the commas outside brackets, angle brackets included.
-    fn split(&self, start: usize, end: usize) -> Vec<(usize, usize)> {
+    pub fn split(&self, start: usize, end: usize) -> Vec<(usize, usize)> {
         let mut parts = Vec::new();
         let (mut from, mut depth, mut k) = (start, 0i32, start);
         while k < end {
@@ -413,7 +427,7 @@ impl<'a> Scan<'a> {
         self.line_starts.partition_point(|&start| start <= at)
     }
 
-    fn report(&mut self, k: usize, message: String) {
+    pub fn report(&mut self, k: usize, message: String) {
         self.found.push((self.line(k), self.rule, message, true));
     }
 
@@ -815,7 +829,7 @@ impl<'a> Scan<'a> {
 }
 
 /// Joins `tokens` of a type as Rust would print it, such as `&mut Vec<u8>`.
-fn written(tokens: &[&str]) -> String {
+pub fn written(tokens: &[&str]) -> String {
     let mut out = String::new();
     for (k, token) in tokens.iter().enumerate() {
         let word = |t: &str| t.starts_with(|c: char| c == '_' || c == '\'' || c.is_alphanumeric());
