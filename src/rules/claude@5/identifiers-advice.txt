@@ -1,14 +1,17 @@
-Replacing a forbidden word with a synonym does not fix it.
-Renaming `laid` to `made`, `held` or `handed` trades one vague verb for another.
+A synonym does not fix a forbidden word.
+Renaming `laid` to `made`, `held` or `handed` swaps one vague verb for another.
 
 For each hit:
 
-- Name an identifier for what it contains, with the noun of its abstraction, type or domain.
-  Use a participle only for the result of an operation.
-- Read the hit's code, callers and type until you can state in one sentence what the value contains or what the function does.
-- Name it from that sentence, with a noun from the domain for a value or a verb for a function, such as `row_count`, `Overlay` or `heap_alloc`.
-- Keep a local name short where the scope makes the name clear, such as `groups`.
-  Give a function or a field a name that does not repeat its context, such as `Run.elapsed_ms` rather than `Run.runtime_elapsed`.
-- One forbidden word can mean different things in different places: give each meaning its own name, and use it consistently.
+- Read the hit's code, callers and type.
+  Stop when you can state in one sentence what the value contains or what the function does.
+- Name the identifier from that sentence.
+  Use a noun of the domain for a value and a verb for a function, such as `row_count`, `Overlay` or `heap_alloc`.
+- Use a participle only for the result of an operation.
+- Keep a local name short when the scope is small, such as `groups`.
+- Do not repeat the context in the name of a function or a field.
+  Write `Run.elapsed_ms` and not `Run.runtime_elapsed`.
+- One forbidden word can mean different things in different places.
+  Give each meaning its own name, and use each name the same way everywhere.
 
-Do not rename an identifier until you know whether it is a value, a state or an action, and what its value or state contains.
+Do not rename an identifier until you know whether it is a value, a state or an action.

@@ -1,1 +1,1 @@
-Prefer a rewording that keeps a doc a similar length or shorter.
+Keep a doc the same length or make it shorter.
