@@ -1,4 +1,4 @@
-//! The rulesets that prosecop checks against, built in or read from a directory, and the kinds of text they check.
+//! The rulesets that prosecop checks against and the kinds of text that they check.
 //!
 //! A built-in ruleset is named for the writer whose habits it targets, at a generation, such as `claude@5` for the
 //! Claude 5 models. Its files live in a directory of that name and are compiled into the binary. A directory of a
@@ -9,16 +9,16 @@
 
 use std::path::Path;
 
-/// A kind of text that a ruleset checks, by the file of its rules.
+/// A kind of text that a ruleset checks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     Identifiers,
     Docs,
     /// The string literals of code that are shaped like sentences, such as messages.
     Strings,
-    /// The docs of Rust code, checked for the named rules that a ruleset turns on.
+    /// The docs of Rust code that the named rules of a ruleset check.
     Rust,
-    /// The docstrings of Python code, checked for the named rules that a ruleset turns on.
+    /// The docstrings of Python code that the named rules of a ruleset check.
     Python,
 }
 
@@ -41,12 +41,12 @@ impl Kind {
         self.file().replace(".txt", "-advice.txt")
     }
 
-    /// The kind whose file `name` is, with or without its `.txt`.
+    /// The kind whose file is `name` with or without its `.txt`.
     fn from_file(name: &str) -> Option<Kind> {
         Kind::ALL.into_iter().find(|kind| kind.file() == name || kind.file().strip_suffix(".txt") == Some(name))
     }
 
-    /// Finds the kind whose rules file `path` names, with or without its `.txt`, or names `arg` in an error.
+    /// Finds the kind whose rules file `path` names, or names `arg` in an error.
     fn from_path(path: &Path, arg: &str) -> Result<Kind, String> {
         let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
         Kind::from_file(&name).ok_or_else(|| format!("{arg}: a rules file is {}", files()))
@@ -74,12 +74,12 @@ pub struct Ruleset {
     pub rust: Option<String>,
     /// The names of the rules of Python docstrings that are on, in the format of `rust`.
     pub python: Option<String>,
-    /// The advice of each kind in the order of [`Kind::ALL`], printed after the broken rules of that kind found.
+    /// The advice of each kind in the order of [`Kind::ALL`].
     pub advice: [String; 5],
 }
 
 impl Ruleset {
-    /// The advice printed after the broken rules of `kind` found, which is empty where the ruleset has none.
+    /// The advice that is printed after the broken rules of `kind` that were found.
     pub fn advice(&self, kind: Kind) -> &str {
         &self.advice[kind as usize]
     }
@@ -96,7 +96,7 @@ impl Ruleset {
     }
 }
 
-/// The built-in rulesets, by name, with the text of their files.
+/// The built-in rulesets with the text of their files.
 const BUILT_IN: &[(&str, &[(&str, &str)])] = &[
     (
         "claude@5",
@@ -119,7 +119,7 @@ const BUILT_IN: &[(&str, &[(&str, &str)])] = &[
     ),
 ];
 
-/// Resolves `arg` to a list of rulesets, each with one kind where its part of `arg` names a rules file.
+/// Resolves `arg` to a list of rulesets and the kinds of the rules files that it names.
 ///
 /// - An `arg` that is a path which exists names one ruleset, even where the path has a comma.
 /// - Any other `arg` is a list of rulesets separated by commas, such as `claude@5,rust,python`.

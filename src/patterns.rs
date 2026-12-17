@@ -1,4 +1,4 @@
-//! The rules found by pattern in prose, and the paragraphs of docs, comments and strings that they match.
+//! The rules found by pattern in prose and the paragraphs that they match.
 //!
 //! A rule is matched against a whole paragraph, so a match may cross the break between two lines. A paragraph has
 //! each run of whitespace as one space, so a space in a pattern matches a line break too.
@@ -18,16 +18,16 @@ use regex_syntax::hir::{Class, Hir, HirKind};
 
 use crate::py_space;
 
-/// The most strings that the parts of a pattern may spell together, past which each part is a group of its own.
+/// The most strings that the parts of a pattern may spell together before each is its own group.
 const CROSS_LIMIT: usize = 64;
 
-/// The most groups that a rule searches for, which are the ones whose strings are longest.
+/// The most groups that a rule searches for.
 const GROUP_LIMIT: usize = 2;
 
-/// The mark of a line break inside a span that stands as one word, which counts as a break but not as a space.
+/// The mark of a line break that is not a space inside a span that stands as one word.
 const BREAK: char = '\0';
 
-/// A rule found by pattern, which rejects or only warns.
+/// A rule found by pattern that rejects or only warns.
 ///
 /// A rule that only warns finds a broken rule often enough to look at, but too loosely to reject.
 #[derive(Default)]
@@ -37,11 +37,11 @@ struct Rule {
     /// Whether Markdown and plain text are checked for this rule, and not only docs.
     markdown: bool,
     pattern: String,
-    /// What to do about a match, which a check that reports advice prints once for the rule.
+    /// What to do about a match.
     advice: String,
-    /// The pattern without its lookaheads, which finds a paragraph worth matching faster.
+    /// A faster pattern without the lookaheads that finds a paragraph worth matching.
     superset: Option<Regex>,
-    /// The pattern with lookaheads, compiled when a paragraph first needs it.
+    /// The pattern with lookaheads that is compiled when a paragraph first needs it.
     ///
     /// Compiling one takes longer than checking most files.
     exact: OnceLock<Fancy>,
@@ -50,7 +50,7 @@ struct Rule {
     groups: Vec<usize>,
 }
 
-/// The rules of a rules file, with the search for the strings of their groups.
+/// The rules of a rules file and the search for the strings of their groups.
 pub struct Rules {
     rules: Vec<Rule>,
     search: AhoCorasick,
@@ -124,7 +124,7 @@ impl Rules {
     }
 
     #[cfg(test)]
-    /// Lists the names of the rules that do not have a group, whose patterns run on every paragraph.
+    /// Lists the names of the rules that do not have a group.
     pub fn names_without_groups(&self) -> Vec<&str> {
         self.rules.iter().filter(|rule| rule.groups.is_empty()).map(|rule| rule.name.as_str()).collect()
     }
@@ -136,7 +136,7 @@ impl Rules {
         self.rules.iter().find(|rule| rule.name == name).map_or("", |rule| rule.advice.as_str())
     }
 
-    /// Adds to `found` every match of these rules in `paragraph`, at the line where the match starts.
+    /// Adds to `found` every match of these rules in `paragraph` at the line where it starts.
     ///
     /// Where `markdown`, only the rules that Markdown is checked for are matched.
     pub fn matches(&'static self, paragraph: &Paragraph, markdown: bool, found: &mut Vec<Found>) {
@@ -190,7 +190,7 @@ fn substitute(value: &str, values: &[(String, String)]) -> Result<String, String
     Ok(out + rest)
 }
 
-/// `pattern` without its negative lookaheads, which matches wherever `pattern` matches.
+/// Leaves out the negative lookaheads of `pattern` to give a superset of it.
 fn without_lookahead(pattern: &str) -> String {
     let mut out = String::new();
     let mut rest = pattern;
@@ -216,7 +216,7 @@ fn without_lookahead(pattern: &str) -> String {
 /// Strings, one of which a match has.
 type Group = BTreeSet<Vec<u8>>;
 
-/// The strings that every match of a pattern has, as the whole match or as parts of it.
+/// The strings that every match of a pattern has as the whole match or as parts.
 enum Need {
     /// Every match is one of these strings.
     Exact(Group),
@@ -225,7 +225,7 @@ enum Need {
 }
 
 impl Need {
-    /// Turns this need into groups that every match has a string of, keeping only the strings worth searching for.
+    /// Turns this need into the groups worth searching for that every match has a string of.
     ///
     /// - A group that has the empty string is left out, since every text has a string of it.
     /// - A string that has a shorter string of its group is left out, since a text that has it has the shorter one too.
@@ -269,7 +269,7 @@ fn selective(mut groups: Vec<Group>) -> Vec<Group> {
     groups
 }
 
-/// Makes a group of only the empty string, which every text has.
+/// Makes a group of only the empty string.
 fn empty() -> Group {
     BTreeSet::from([Vec::new()])
 }
@@ -327,7 +327,7 @@ fn need(hir: &Hir) -> Need {
     }
 }
 
-/// What every match of one of `branches` has, which is the best group of each branch.
+/// What every match of one of `branches` has.
 fn either(branches: Vec<Need>) -> Need {
     let mut strings = Group::new();
     for branch in branches {
@@ -375,7 +375,7 @@ fn fold(c: char) -> Option<char> {
     folds.iter().find(|f| f.0 == c).map(|f| f.1)
 }
 
-/// A paragraph that rules are matched against, as its text and the line where each part of the text starts.
+/// A paragraph that rules are matched against as its text and the line where each part starts.
 ///
 /// The text differs from its lines in these ways:
 ///
@@ -387,12 +387,12 @@ fn fold(c: char) -> Option<char> {
 /// text has neither.
 pub struct Paragraph {
     text: String,
-    /// The offset in `text` where each line starts, with the number of the line.
+    /// The offset in `text` where each line starts and the number of that line.
     starts: Vec<(usize, usize)>,
 }
 
 impl Paragraph {
-    /// Joins `lines`, which pair a line number with their text, into a paragraph to match rules against.
+    /// Joins the numbered `lines` into a paragraph to match rules against.
     ///
     /// The marker of a list item on the first line is left out. Where `quotes`, a span in double quotes is the word
     /// `X`, as a span of code is.
@@ -438,7 +438,7 @@ impl Paragraph {
     }
 }
 
-/// Splits `lines`, which pair a line number with their text, into paragraphs of lines without their indents.
+/// Splits the numbered `lines` into paragraphs of lines without their indents.
 ///
 /// - A blank line ends a paragraph, and so does a list item, which starts the next one.
 /// - A block of code is left out, such as a fenced block, a table or a line indented four spaces outside a list item.

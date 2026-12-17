@@ -1,4 +1,4 @@
-//! The language of a file, and a lexer for each that `code` reads, which finds identifiers and test attributes.
+//! The language of a file and a lexer that finds identifiers and test attributes for each language that `code` reads.
 //!
 //! It loops over bytes and tries a literal only where one can start.
 
@@ -10,11 +10,11 @@ pub enum Lang {
     C,
     /// Markdown or plain text.
     Prose,
-    /// A Makefile, whose comments are the only text that is checked.
+    /// A Makefile with only its comments checked.
     Make,
-    /// A Dockerfile or Containerfile, whose comments are the only text that is checked.
+    /// A Dockerfile or Containerfile with only its comments checked.
     Docker,
-    /// A TOML file, whose comments are the only text that is checked.
+    /// A TOML file with only its comments checked.
     Toml,
 }
 
@@ -55,9 +55,9 @@ pub enum Token {
     Test,
     /// A `#[cfg(test)]` attribute.
     CfgTest,
-    /// A brace, a parenthesis, a square bracket or a `;` outside comments and literals, by its byte and offset.
+    /// The byte and offset of a brace, parenthesis, square bracket or `;` outside comments and literals.
     Punct(u8, usize),
-    /// A string literal, by the byte range of its quotes and any prefix.
+    /// The byte range of a string literal with its quotes and any prefix.
     Str(usize, usize),
 }
 
@@ -102,7 +102,7 @@ const PLAIN: [bool; 256] = {
     table
 };
 
-/// Skips the word characters at `i`, which are those that Python's `\w` matches, and returns the offset after them.
+/// Skips the characters at `i` that Python's `\w` matches and returns the offset after them.
 pub fn word_end(text: &str, mut i: usize) -> usize {
     let b = text.as_bytes();
     while i < b.len() {
@@ -197,8 +197,7 @@ fn rust_raw(b: &[u8], r: usize) -> Option<usize> {
     Some(open + 1 + memchr::memmem::find(&b[open + 1..], &close)? + close.len())
 }
 
-/// Skips the whitespace at `i` of `text`, which is any character that Python's `str.isspace` accepts, and returns the
-/// offset after it.
+/// Skips the characters at `i` of `text` that Python's `str.isspace` accepts and returns the offset after them.
 fn after_space(text: &str, mut i: usize) -> usize {
     while i < text.len() {
         let (c, len) = char_at(text, i);
@@ -244,7 +243,7 @@ fn test_attribute(text: &str, at: usize) -> Option<(usize, Token)> {
     }
 }
 
-/// Finds the offset after the Python string literal whose first quote is at `q`, which may be triple-quoted.
+/// Finds the offset after a Python string literal whose first quote is at `q`.
 ///
 /// A triple quote that is not closed is read as an empty string, such as `''`, and then a quote of its own.
 fn python_string(b: &[u8], q: usize) -> Option<usize> {
@@ -303,8 +302,7 @@ pub fn rust_code(text: &str) -> String {
     String::from_utf8(code).unwrap_or_else(|_| text.to_string())
 }
 
-/// Calls `f` with every identifier and test attribute of `text` outside comments and string literals, and with every
-/// string literal, in order.
+/// Calls `f` in order with every string literal and every identifier and test attribute outside comments and literals.
 pub fn tokens(text: &str, lang: Lang, mut f: impl FnMut(Token)) {
     let b = text.as_bytes();
     let n = b.len();
@@ -401,7 +399,7 @@ fn regex_end(text: &str, i: usize) -> Option<usize> {
     None
 }
 
-/// Slices out the run of ASCII word characters at the end of `text`, which is empty where `text` does not end with one.
+/// Slices out the run of ASCII word characters at the end of `text`, if any.
 fn word_before(text: &str) -> &str {
     &text[text.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == '_').len()..]
 }

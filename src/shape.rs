@@ -5,6 +5,7 @@
 //! [`crate::error_words`] do. Each rule is named for its language, so a rules file of one language rejects the name of a
 //! rule of another.
 
+use crate::clauses;
 use crate::docs::{FileReport, blocks, sections, sentences};
 use crate::error_words;
 use crate::lex::Lang;
@@ -14,14 +15,18 @@ use crate::python::docstrings;
 use crate::rules::{Kind, Ruleset};
 use crate::{Output, py_space};
 
-/// The most words of the first sentence of the doc of an item.
+/// The most words of the first paragraph of the doc of an item.
 const SUMMARY_WORDS: usize = 25;
+
+/// The most sentences of the first paragraph of a doc.
+const SUMMARY_SENTENCES: usize = 2;
 
 /// A rule that a rules file may turn on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Rule {
     RustSummarySentence,
     RustSummaryWords,
+    RustSummaryClauses,
     RustNoTestModuleDocs,
     RustNoTestDocs,
     RustStructDoc,
@@ -32,14 +37,16 @@ enum Rule {
     RustErrorWords,
     PythonSummarySentence,
     PythonSummaryWords,
+    PythonSummaryClauses,
     PythonNoTestModuleDocs,
     PythonNoTestDocs,
 }
 
 impl Rule {
-    const ALL: [Rule; 14] = [
+    const ALL: [Rule; 16] = [
         Rule::RustSummarySentence,
         Rule::RustSummaryWords,
+        Rule::RustSummaryClauses,
         Rule::RustNoTestModuleDocs,
         Rule::RustNoTestDocs,
         Rule::RustStructDoc,
@@ -50,6 +57,7 @@ impl Rule {
         Rule::RustErrorWords,
         Rule::PythonSummarySentence,
         Rule::PythonSummaryWords,
+        Rule::PythonSummaryClauses,
         Rule::PythonNoTestModuleDocs,
         Rule::PythonNoTestDocs,
     ];
@@ -59,6 +67,7 @@ impl Rule {
         match self {
             Rule::RustSummarySentence => "rust_summary_sentence",
             Rule::RustSummaryWords => "rust_summary_words",
+            Rule::RustSummaryClauses => "rust_summary_clauses",
             Rule::RustNoTestModuleDocs => "rust_no_test_module_docs",
             Rule::RustNoTestDocs => "rust_no_test_docs",
             Rule::RustStructDoc => "rust_struct_doc",
@@ -69,6 +78,7 @@ impl Rule {
             Rule::RustErrorWords => "rust_error_words",
             Rule::PythonSummarySentence => "python_summary_sentence",
             Rule::PythonSummaryWords => "python_summary_words",
+            Rule::PythonSummaryClauses => "python_summary_clauses",
             Rule::PythonNoTestModuleDocs => "python_no_test_module_docs",
             Rule::PythonNoTestDocs => "python_no_test_docs",
         }
@@ -78,6 +88,7 @@ impl Rule {
         match self {
             Rule::PythonSummarySentence
             | Rule::PythonSummaryWords
+            | Rule::PythonSummaryClauses
             | Rule::PythonNoTestModuleDocs
             | Rule::PythonNoTestDocs => Lang::Python,
             _ => Lang::Rust,
@@ -86,7 +97,7 @@ impl Rule {
 }
 
 impl Kind {
-    /// Returns the language whose docs the check of this kind reads, which is Python for any kind other than Rust.
+    /// Returns the language whose docs the check of this kind reads.
     fn lang(self) -> Lang {
         if self == Kind::Rust { Lang::Rust } else { Lang::Python }
     }
@@ -102,7 +113,7 @@ pub fn reads_python(lang: Lang) -> bool {
     lang == Lang::Python
 }
 
-/// The rules that `text`, a rules file of `lang` named `file`, turns on.
+/// Parses the rules that `text` turns on as the rules file `file` of `lang`.
 ///
 /// Each line is the name of a rule, a comment that starts with `#`, or empty.
 fn parse(text: &str, lang: Lang, file: &str) -> Result<Vec<Rule>, String> {
@@ -133,7 +144,7 @@ pub struct Check {
 }
 
 impl Check {
-    /// Builds a check for `kind`, Rust or Python, from the rules that the file of that kind in `ruleset` turns on.
+    /// Builds a check for `kind` from the rules that the file of that kind in `ruleset` turns on.
     pub fn new(ruleset: &Ruleset, kind: Kind) -> Result<Check, String> {
         let lang = kind.lang();
         let file = format!("{}/{}", ruleset.name, kind.file());
@@ -150,7 +161,7 @@ impl Check {
         self.rules.contains(&rule)
     }
 
-    /// Checks the docs of the file at `path`, whose text is `text`, against the rules that are on.
+    /// Checks the docs of `text` at `path` against the rules that are on.
     pub fn file(&self, path: &str, text: &str) -> FileReport {
         let found = match self.lang {
             Lang::Rust => self.check_rust(path, text),
@@ -189,7 +200,7 @@ impl Check {
                     self.opening(item, &block, start + 1, &mut found);
                 }
                 let lines: Vec<(usize, &str)> = (start + 1..).zip(block).collect();
-                let rules = (Rule::RustSummarySentence, Rule::RustSummaryWords);
+                let rules = (Rule::RustSummarySentence, Rule::RustSummaryWords, Rule::RustSummaryClauses);
                 self.summary(rules, kind == '!', &lines, &mut found);
             }
         }
@@ -219,13 +230,13 @@ impl Check {
             }
             let prose = sections(&doc.text);
             let lines: Vec<(usize, &str)> = prose.iter().map(|(k, line)| (doc.start + k + 1, line.as_str())).collect();
-            let rules = (Rule::PythonSummarySentence, Rule::PythonSummaryWords);
+            let rules = (Rule::PythonSummarySentence, Rule::PythonSummaryWords, Rule::PythonSummaryClauses);
             self.summary(rules, doc.kind == '!', &lines, &mut found);
         }
         found
     }
 
-    /// Adds to `found` the broken rule of the opening of the doc of `item`, whose `block` starts on line `line`.
+    /// Adds to `found` the broken rule of the opening of the doc of `item` that starts on `line`.
     ///
     /// - The doc of a struct, an enum or a trait describes a value or a type, so it may not start with a question
     ///   word such as "What" or "Whether".
@@ -298,31 +309,37 @@ impl Check {
         found.push((line, rule.name(), message, true));
     }
 
-    /// Adds to `found` each broken rule of the summary of a doc, whose `lines` pair a line number with their text.
+    /// Adds to `found` each broken rule of the summary of the doc in `lines`.
     ///
-    /// - The first of `rules` rejects a first paragraph of more than one sentence, unless it is a list item.
-    /// - The second rejects a first sentence of more than [`SUMMARY_WORDS`] words, unless the doc is of a module.
-    fn summary(&self, rules: (Rule, Rule), module: bool, lines: &[(usize, &str)], found: &mut Vec<Found>) {
-        let (sentence, words) = (self.on(rules.0), self.on(rules.1) && !module);
-        if !sentence && !words {
+    /// - The first of `rules` rejects a first paragraph of too many sentences, unless it is a list item.
+    /// - The second rejects a first paragraph of more than [`SUMMARY_WORDS`] words, unless the doc is of a module.
+    /// - The third rejects a first paragraph that tacks clauses onto its sentences after commas.
+    fn summary(&self, rules: (Rule, Rule, Rule), module: bool, lines: &[(usize, &str)], found: &mut Vec<Found>) {
+        let (sentence, words, clauses) = (self.on(rules.0), self.on(rules.1) && !module, self.on(rules.2));
+        if !sentence && !words && !clauses {
             return;
         }
         let Some(lines) = paragraphs(lines.iter().copied()).into_iter().next() else { return };
         let first = lines[0].0;
         let paragraph = Paragraph::new(&lines, false);
-        let all = sentences(paragraph.text());
-        if sentence && all.len() > 1 && list_item(lines[0].1).is_none() {
-            found.push((first, rules.0.name(), "the first paragraph must be one sentence".into(), true));
+        let count = sentences(paragraph.text()).len();
+        if sentence && count > SUMMARY_SENTENCES && list_item(lines[0].1).is_none() {
+            let message = format!("the first paragraph must be at most {SUMMARY_SENTENCES} sentences, not {count}");
+            found.push((first, rules.0.name(), message, true));
         }
-        let count = all.first().map_or(0, |s| s.split(py_space).filter(|w| !w.is_empty()).count());
+        let count = paragraph.text().split(py_space).filter(|w| !w.is_empty()).count();
         if words && count > SUMMARY_WORDS {
-            let message = format!("the first sentence must be at most {SUMMARY_WORDS} words, not {count}");
+            let message = format!("the first paragraph must be at most {SUMMARY_WORDS} words, not {count}");
             found.push((first, rules.1.name(), message, true));
+        }
+        if let Some(message) = clauses.then(|| clauses::tacked(Paragraph::new(&lines, true).text())).flatten() {
+            let message = format!("{message}, so drop the clause rather than move it to another sentence or paragraph");
+            found.push((first, rules.2.name(), message, true));
         }
     }
 }
 
-/// The verbs that are filler before any object in the doc of a function, each with the stem that allows it.
+/// The verbs that are filler before any object in the doc of a function and the stems that allow them.
 ///
 /// A verb is allowed where a word of the function's name starts with its stem.
 const BARE_VERBS: &[(&str, &str)] =

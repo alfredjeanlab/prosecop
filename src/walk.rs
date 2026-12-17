@@ -11,12 +11,12 @@ use ignore::{WalkBuilder, WalkState};
 
 use crate::lex::Lang;
 
-/// How many threads walk and check files, past which they add more system time than they save wall time.
+/// The most threads that walk and check files before they add more system time than they save wall time.
 const THREADS: usize = 4;
 /// The most paths that are checked without the walker where every one is a file.
 const DIRECT_FILES: usize = 8;
 
-/// The options and paths of a command line, which pick the files that a check walks and add to its rules.
+/// The options and paths of a command line that pick the files that a check walks and add to its rules.
 #[derive(Clone, Default)]
 pub struct Options {
     /// The paths to walk, in the order of the command line.
@@ -27,14 +27,14 @@ pub struct Options {
     ///
     /// Each suffix has its dot, except a file name such as `Dockerfile`, which picks files by name.
     pub suffixes: Option<Vec<String>>,
-    /// The words of `--forbid`, which an identifier may not have.
+    /// The words of `--forbid` that an identifier may not have.
     pub forbid: Vec<String>,
-    /// The words and compounds of `--allow`, which an identifier may have.
+    /// The words and compounds of `--allow` that an identifier may have.
     pub allow: Vec<String>,
 }
 
 impl Options {
-    /// Parses the options and paths of a command line, which are the arguments after its ruleset.
+    /// Parses the options and paths that follow the ruleset on a command line.
     ///
     /// - The value of an option follows `=` or comes as the next argument, and it is a list separated by commas.
     /// - A suffix of `--ext` without its dot gets one, unless it is a name of files such as `Dockerfile`.
@@ -93,13 +93,13 @@ pub fn has_suffix(path: &str, suffix: &str) -> bool {
     name.strip_prefix(suffix).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
-/// The directory that a check runs from, which is the current directory outside of tests.
+/// The directory that a check runs from.
 ///
 /// A path on the command line is read from this directory. The walk honors `.gitignore` files only inside a git
 /// work tree, which the walker finds by looking for `.git` in this directory and those above it.
 #[derive(Default)]
 pub struct Root {
-    /// The directory, where an empty path is the current directory.
+    /// The directory, or an empty path for the current directory.
     pub path: PathBuf,
 }
 
@@ -110,7 +110,7 @@ impl Root {
         Root { path }
     }
 
-    /// Calls `check` with each file that `options` pick, and returns the paths with their results, sorted by path.
+    /// Calls `check` with each file that `options` pick and returns the results with their paths in order.
     ///
     /// `check` also takes a buffer that it may reuse for the text of each file on a thread. With no paths, the walk
     /// starts at the root. A file under two of the paths is checked twice but listed once.

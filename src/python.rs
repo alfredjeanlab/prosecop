@@ -1,11 +1,11 @@
-//! A scanner of Python's statements, which finds each docstring where `ast` finds it without parsing expressions.
+//! A scanner of Python's statements that finds each docstring where `ast` finds it without parsing expressions.
 
 use std::borrow::Cow;
 
 use crate::lex::word_end;
 use crate::py_space;
 
-/// A token, and for a string literal that `ast` makes a `str`, the range of the body and whether the literal is raw.
+/// A token with the range of the body and the rawness of a literal that `ast` makes a `str`.
 #[derive(Clone, Copy)]
 struct Token<'a> {
     text: &'a str,
@@ -74,7 +74,7 @@ fn unescape(body: &str) -> Cow<'_, str> {
     })
 }
 
-/// Scans to the end of the Python string whose quotes start at `i`, where `f` marks an f-string or a t-string.
+/// Scans to the end of the Python string whose quotes start at `i`, and `f` marks an f-string or a t-string.
 ///
 /// - A quote inside a replacement field of an f-string, such as `{d["key"]}`, does not close the string.
 /// - A string that is not closed ends with its line, or with the text where it is in triple quotes.
@@ -106,7 +106,7 @@ fn string(b: &[u8], i: usize, f: bool) -> usize {
     n
 }
 
-/// Splits `source` into the logical lines of Python, each with its indentation and tokens.
+/// Splits `source` into the logical lines of Python and their indentation and tokens.
 ///
 /// - A line inside brackets or after a backslash goes on to the next one, and a blank line or a comment is left out.
 /// - A tab indents to the next multiple of eight columns, as Python counts it.
@@ -211,7 +211,7 @@ fn header_colon(tokens: &[Token]) -> Option<usize> {
     None
 }
 
-/// Splits `tokens`, a run of simple statements, at the semicolons outside brackets into a node for each statement.
+/// Splits the simple statements of `tokens` at the semicolons outside brackets into a node for each statement.
 ///
 /// A node notes whether it is an annotated assignment, which a field's docstring may follow, and its strings where the
 /// statement is only string literals, maybe in parentheses.
@@ -266,7 +266,7 @@ fn add<'a>(nodes: &mut Vec<Node<'a>>, parent: usize, node: Node<'a>) -> usize {
     index
 }
 
-/// Parses `source` into a tree of statements, stored as an arena whose first node is the module.
+/// Parses `source` into an arena of statements whose first node is the module.
 ///
 /// - A decorator is left out.
 /// - An `elif` or an `except` is a child of the statement that it continues, and the body of an `else` or a `finally`

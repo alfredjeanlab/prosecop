@@ -1,6 +1,6 @@
 //! `prosecop` checks the identifiers, strings and comments of a codebase against a ruleset.
 
-/// The value of `$init`, computed once and shared by every thread.
+/// The lazy value of `$init` that every thread shares.
 macro_rules! lazy {
     ($ty:ty, $init:expr) => {{
         static VALUE: std::sync::LazyLock<$ty> = std::sync::LazyLock::new(|| $init);
@@ -15,6 +15,7 @@ macro_rules! regex {
     };
 }
 
+mod clauses;
 mod code;
 mod context;
 mod docs;
@@ -43,7 +44,7 @@ pub struct Output {
     pub failed: bool,
 }
 
-/// Whether `c` is whitespace to Python's `str.isspace`, which adds the separators U+001C to U+001F to Unicode's.
+/// Whether `c` is whitespace to Python's `str.isspace`.
 pub fn py_space(c: char) -> bool {
     if c.is_ascii() { matches!(c, ' ' | '\t'..='\r' | '\x1c'..='\x1f') } else { c.is_whitespace() }
 }
@@ -139,13 +140,12 @@ enum Checker {
 /// The report of one [`Checker`] for one file.
 enum Report {
     Identifiers(code::Scan),
-    /// The report of the check of docs or of the docs of one language, which share a shape.
+    /// The report of the check of docs or of the docs of one language.
     Docs(docs::FileReport),
     Strings(strings::FileReport),
 }
 
-/// Checks the files that `options` pick for each of `checks`, which pairs a ruleset and a kind with the suffixes that
-/// the kind reads.
+/// Checks the files that `options` pick for each ruleset and kind of `checks`.
 ///
 /// - Each file is walked and read once for every check, and the reports follow the order of `checks`.
 /// - The words of `--forbid` in `options` join only the first check of identifiers, so that each is reported once.

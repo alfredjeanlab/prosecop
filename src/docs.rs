@@ -1,5 +1,4 @@
-//! The check of Rust doc comments, Python docstrings, Markdown and plain text, and the comments of Makefiles,
-//! Dockerfiles and TOML files against the rules of a ruleset's `docs.txt`.
+//! The check of docs, prose and comments against the rules of a ruleset's `docs.txt`.
 //!
 //! Each violation is reported with the name of its rule.
 //!
@@ -18,17 +17,17 @@ use crate::{Lines, Output, py_space};
 
 const SENTENCE_WORDS: usize = 30;
 
-/// The most words of a last line of a paragraph that is too short, which also has at most [`tail_chars`] characters.
+/// The most words of a last line that is too short if it also has at most [`tail_chars`] characters.
 const TAIL_WORDS: usize = 3;
 
-/// The words of four letters that start a clause and may not end a line after a comma, a semicolon or a full stop.
+/// The words of four letters that start a clause and may not end a line after a comma, semicolon or full stop.
 const DANGLING_WORDS: &[&str] = &[
     "also", "been", "both", "does", "each", "else", "even", "from", "have", "into", "just", "must", "once", "only",
     "onto", "over", "some", "such", "than", "that", "them", "then", "they", "this", "upon", "were", "what", "when",
     "will", "with",
 ];
 
-/// Scales `widest`, the widest line of a paragraph, to the most characters of a last line that is too short.
+/// Scales the widest line of a paragraph to the most characters of a last line that is too short.
 ///
 /// The limit is an eighth of `widest`, but at least 10.
 fn tail_chars(widest: usize) -> usize {
@@ -52,7 +51,7 @@ fn doc_line(line: &str) -> Option<(char, &str)> {
     Some((kind, after.strip_prefix(' ').unwrap_or(after)))
 }
 
-/// A run of doc comment lines of one kind, `/` or `!`, with the index of the first line.
+/// A run of doc comment lines of one kind and the index of its first line.
 pub type Block<'a> = (char, usize, Vec<&'a str>);
 
 /// Splits off the line that starts at `at` of `text` without its line break, and gives the offset of the next line.
@@ -61,7 +60,7 @@ fn line_at(text: &str, at: usize) -> Option<(&str, usize)> {
     Some((&text[at..end], end + 1))
 }
 
-/// Finds each block of doc comments in the Rust source `text`, which is a run of lines of one kind.
+/// Finds each run of doc comment lines of one kind in the Rust source `text`.
 ///
 /// A doc comment must start its line, so a `///` after code or in a string literal does not start a block.
 pub fn blocks(text: &str) -> Vec<Block<'_>> {
@@ -157,12 +156,12 @@ fn wrapping(lines: &[(usize, &str)], found: &mut Vec<Found>) {
     }
 }
 
-/// Whether `line` is prose that wraps, rather than markup such as HTML, a heading or a link definition.
+/// Whether `line` is prose that wraps and not markup such as HTML, headings or link definitions.
 fn wrapped(line: &str) -> bool {
     line.contains(char::is_alphabetic) && !line.starts_with(['<', '#']) && !regex!(r"^\[[^\]]+\]:").is_match(line)
 }
 
-/// Checks each paragraph of a Rust doc or a Python docstring, whose `lines` pair a line number with their text.
+/// Checks each paragraph of the numbered `lines` of a Rust doc or a Python docstring.
 ///
 /// Besides the rules of `rules`, a paragraph is checked for its line breaks, for a sentence of more than
 /// [`SENTENCE_WORDS`] words and for a sentence that repeats "each". A broken rule of a sentence is reported on the
@@ -189,7 +188,7 @@ fn check_block(rules: &'static Rules, lines: &[(usize, &str)]) -> Vec<Found> {
     found
 }
 
-/// Turns the lines of a docstring into the lines of its prose, each with the index of the line that it comes from.
+/// Turns the lines of a docstring into the numbered lines of its prose.
 ///
 /// - A heading such as `Returns:` or `Parameters:` is an empty line, which ends a paragraph.
 /// - An entry of a section such as `    name: text` is an empty line and then its text, so each entry is a paragraph.
@@ -234,7 +233,7 @@ fn check_markdown(rules: &'static Rules, text: &str) -> Vec<Found> {
     check_prose(rules, (1..).zip(text.split('\n').map(|l| if l.starts_with('#') { "" } else { l })))
 }
 
-/// Blanks out all but the comments of a Makefile, a Dockerfile or a TOML file, and pairs each line with its number.
+/// Blanks out all but the comments of a Makefile, Dockerfile or TOML file and numbers each line.
 ///
 /// - A line without a comment is an empty line, so that it ends a paragraph.
 /// - A comment after code on its line is a paragraph of its own.
@@ -297,7 +296,7 @@ fn toml_comment(line: &[u8], open: &mut Option<&'static [u8]>) -> Option<usize> 
     }
 }
 
-/// Finds the offset after `close`, the quotes that end a TOML string from `i` of `line`.
+/// Finds the offset after the quotes `close` that end a TOML string from `i` of `line`.
 ///
 /// It returns `None` where the string goes on past the line.
 ///
@@ -316,7 +315,7 @@ fn toml_string_end(line: &[u8], mut i: usize, close: &[u8]) -> Option<usize> {
     }
 }
 
-/// Checks each paragraph of Markdown, plain text or comments, whose `lines` pair a line number with their text.
+/// Checks each paragraph of the numbered `lines` of Markdown, plain text or comments.
 ///
 /// A paragraph is checked for its line breaks and for the rules that Markdown is checked for, and a span in double
 /// quotes is the word `X`.
@@ -370,7 +369,7 @@ impl FileReport {
     }
 }
 
-/// The lines that report each broken rule of a file, the names of those rules, and whether one of them rejects it.
+/// The lines and names of the broken rules of a file and whether one of them rejects it.
 #[derive(Default)]
 pub struct FileReport {
     lines: String,
@@ -378,7 +377,7 @@ pub struct FileReport {
     rejects: bool,
 }
 
-/// Whether the docs of a file of `lang` are checked, which are its doc comments, docstrings, prose or comments.
+/// Whether the docs of a file of `lang` are checked.
 pub fn reads(lang: Lang) -> bool {
     matches!(lang, Lang::Rust | Lang::Python | Lang::Prose | Lang::Make | Lang::Docker | Lang::Toml)
 }
@@ -397,7 +396,7 @@ impl Check {
         Ok(Check { rules, name: ruleset.name.clone(), advice: ruleset.advice(Kind::Docs).to_string() })
     }
 
-    /// Checks the docs of the file at `path`, whose text is `text`.
+    /// Checks the docs in `text` of the file at `path`.
     pub fn file(&self, path: &str, text: &str) -> FileReport {
         check(self.rules, path, text)
     }

@@ -1,4 +1,8 @@
-Prefer a rewording that keeps a doc a similar length or shorter.
+Keep a doc the same length or make it shorter.
 
-In a name, "of" marks a possessor, and Rust puts a possessor in the receiver where it can, as in `doc.theme()` for
-`theme_of(doc)`.
+To fix a summary with tacked-on clauses, drop the detail.
+Do not move it to a later sentence or paragraph.
+
+In a name, "of" marks a possessor.
+Rust puts the possessor in the receiver where it can.
+Write `doc.theme()` and not `theme_of(doc)`.

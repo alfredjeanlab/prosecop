@@ -18,7 +18,7 @@ use crate::python::docstrings;
 use crate::rules::{Kind, Ruleset};
 use crate::{Lines, Output, py_space};
 
-/// Lowercase words, one of which a sentence or a clause of English nearly always has and a list of names does not.
+/// Lowercase words that nearly every English sentence or clause has and a list of names does not.
 const FUNCTION_WORDS: &[&str] = &[
     "a", "an", "the", "is", "are", "was", "were", "be", "been", "not", "no", "to", "of", "in", "on", "at", "by", "for",
     "from", "with", "without", "and", "or", "but", "if", "may", "might", "must", "can", "could", "would", "will",
@@ -31,7 +31,7 @@ pub fn reads(lang: Lang) -> bool {
     matches!(lang, Lang::Rust | Lang::Python | Lang::Script)
 }
 
-/// Whether the file at `path` has only tests, by its name or folder.
+/// Whether `path` names a test file or a file in a test folder.
 fn test_file(path: &str) -> bool {
     regex!(r"(?:^|/)(?:tests?|__tests__)/|(?:^|/)(?:tests\.rs|test_[^/]*\.py|[^/]*_test\.py|conftest\.py)$")
         .is_match(path)
@@ -74,7 +74,7 @@ fn sentence_shaped(text: &str) -> bool {
     words.len() >= 3 && words.iter().any(|word| FUNCTION_WORDS.contains(word))
 }
 
-/// Whether the Python literal from `start` to `end` of `text` is a statement on its own, as a docstring is.
+/// Whether the Python literal from `start` to `end` of `text` is a statement on its own.
 ///
 /// Inside a call or a concatenation, a value alone on its line follows a line that is still open.
 fn statement(text: &str, start: usize, end: usize) -> bool {

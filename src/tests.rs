@@ -9,7 +9,7 @@ use crate::walk::{Options, Root};
 const WORDS: &str = "kept  # a vague participle\nheld except lib/vendored/  # a vague participle\n\
                      made allow made_up  # a vague participle\n=least  # a vague bound\n";
 
-/// Builds the ruleset `test@1`, whose only rules are the forbidden words of [`WORDS`].
+/// Builds the ruleset `test@1` with only the forbidden words of [`WORDS`].
 fn ruleset() -> Ruleset {
     Ruleset {
         name: "test@1".into(),
@@ -22,11 +22,11 @@ fn ruleset() -> Ruleset {
     }
 }
 
-/// A directory in the temporary directory, removed when it drops.
+/// A temporary directory that is removed when it drops.
 struct Tree(PathBuf);
 
 impl Tree {
-    /// Creates a tree of `files`, each a path and its text, as a git work tree whose files are all staged.
+    /// Creates a git work tree with `files` staged.
     fn new(files: &[(&str, &str)]) -> Tree {
         let tree = Tree::plain(files);
         for args in [&["init", "-q"][..], &["add", "-A"]] {
@@ -35,7 +35,7 @@ impl Tree {
         tree
     }
 
-    /// Creates a tree of `files`, each a path and its text, outside a git work tree.
+    /// Creates a tree of `files` outside a git work tree.
     ///
     /// Its name has the process ID and a counter, so that tests running at once do not share a tree.
     fn plain(files: &[(&str, &str)]) -> Tree {
@@ -85,7 +85,7 @@ fn code(path: &str, text: &str) -> Vec<String> {
     Tree::new(&[(path, text)]).code(&[]).stdout.lines().map(String::from).collect()
 }
 
-/// The rules that `claude@5/docs.txt` reports for the one file `path` with `text`, each as `line: verdict: rule`.
+/// The rules as `line: verdict: rule` that `claude@5/docs.txt` reports for the one file `path` with `text`.
 fn docs(path: &str, text: &str) -> Vec<String> {
     let tree = Tree::new(&[(path, text)]);
     let out = tree.run(&["claude@5/docs.txt", tree.0.join(path).to_str().unwrap()]).stdout;
@@ -93,7 +93,7 @@ fn docs(path: &str, text: &str) -> Vec<String> {
     out.lines().map(|l| rule(l.strip_prefix(path).unwrap().strip_prefix(':').unwrap())).collect()
 }
 
-/// The rules that the ruleset `rules` reports for the one file `path` with `text`, each as `line: verdict: rule`.
+/// The rules as `line: verdict: rule` that the ruleset `rules` reports for the one file `path` with `text`.
 fn shape(rules: &str, path: &str, text: &str) -> Vec<String> {
     let tree = Tree::new(&[(path, text)]);
     let out = tree.run(&[rules, tree.0.join(path).to_str().unwrap()]).stdout;
@@ -101,12 +101,12 @@ fn shape(rules: &str, path: &str, text: &str) -> Vec<String> {
     out.lines().map(|l| rule(l.strip_prefix(path).unwrap().strip_prefix(':').unwrap())).collect()
 }
 
-/// The messages that `rust_possessive_of` reports for the Rust file `text`, each as `line: message`.
+/// The messages as `line: message` that `rust_possessive_of` reports for the Rust file `text`.
 fn possessive(text: &str) -> Vec<String> {
     rust_messages("rust_possessive_of", text)
 }
 
-/// Runs the ruleset `rust` on the Rust file `text`, and lists what `rule` reports, each as `line: message`.
+/// Runs the ruleset `rust` on the Rust file `text` and lists what `rule` reports as `line: message`.
 fn rust_messages(rule: &str, text: &str) -> Vec<String> {
     let tree = Tree::new(&[("x.rs", text)]);
     let out = tree.run(&["rust", tree.0.join("x.rs").to_str().unwrap()]).stdout;
@@ -118,7 +118,7 @@ fn rust_messages(rule: &str, text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The rules that `claude@5/strings.txt` reports for the one file `path` with `text`, each as `line: rule`.
+/// The rules as `line: rule` that `claude@5/strings.txt` reports for the one file `path` with `text`.
 fn strings(path: &str, text: &str) -> Vec<String> {
     let tree = Tree::new(&[(path, text)]);
     let out = tree.run(&["claude@5/strings.txt", tree.0.join(path).to_str().unwrap()]).stdout;
@@ -196,12 +196,34 @@ fn docs_checks_the_shape_of_a_rust_doc() {
 
 #[test]
 fn rust_checks_the_summary_of_a_doc() {
-    assert_eq!(shape("rust", "x.rs", "/// One. Two.\nfn f() {}\n"), ["1: reject: rust_summary_sentence"]);
-    assert!(shape("rust", "x.rs", "/// - One. Two.\nfn f() {}\n").is_empty());
+    assert!(shape("rust", "x.rs", "/// One. Two.\nfn f() {}\n").is_empty());
+    assert_eq!(shape("rust", "x.rs", "/// One. Two. Three.\nfn f() {}\n"), ["1: reject: rust_summary_sentence"]);
+    assert!(shape("rust", "x.rs", "/// - One. Two. Three.\nfn f() {}\n").is_empty());
     let long = format!("/// It{}.\nfn f() {{}}\n", " reads".repeat(25));
     assert_eq!(shape("rust", "x.rs", &long), ["1: reject: rust_summary_words"]);
     assert!(shape("rust", "x.rs", &long.replace("///", "//!")).is_empty());
     assert!(shape("rust", "x.rs", "/// One.\n///\n/// Two. Three.\nfn f() {}\n").is_empty());
+    let two = format!("/// One{}.\n/// Two{}.\nfn f() {{}}\n", " reads".repeat(12), " reads".repeat(12));
+    assert_eq!(shape("rust", "x.rs", &two), ["1: reject: rust_summary_words"]);
+}
+
+#[test]
+fn rust_rejects_a_summary_that_tacks_on_clauses_after_commas() {
+    let clauses = |doc: &str| shape("rust", "x.rs", &format!("/// {doc}\nconst C: u8 = 0;\n"));
+    let rejected = ["1: reject: rust_summary_clauses"];
+    assert_eq!(clauses("The int of the first form, which is opaque, within the known range."), rejected);
+    assert_eq!(clauses("Every version that a job reads, loaded once since versions never change."), rejected);
+    assert_eq!(clauses("Reads the rows of the table, in order, for a view that shows them."), rejected);
+    assert_eq!(clauses("The search is done. Every match is counted, with a few of them shown."), rejected);
+    assert!(clauses("The search is done. Every match is counted and some are shown.").is_empty());
+    assert!(clauses("Whether the replace row is open. It also previews each replacement.").is_empty());
+    assert!(clauses("Empties the list, keeping its storage.").is_empty());
+    assert!(clauses("Finds the best simplification of the given instruction, if there is one.").is_empty());
+    assert!(clauses("Returns the next token of the stream, but stops at the end, returning nothing.").is_empty());
+    assert!(clauses("Holiday schedules published by the Fed, the ECB, GOV.UK and the NYSE.").is_empty());
+    assert!(clauses("A break after a short word that follows a comma, a semicolon or a full stop.").is_empty());
+    assert_eq!(clauses("A break after a short word that follows a comma, a semicolon in most cases."), rejected);
+    assert!(clauses("The rows of the table (sorted, kept, and named) that a view reads.").is_empty());
 }
 
 #[test]
@@ -215,7 +237,7 @@ fn rust_rejects_the_docs_of_tests() {
     assert!(shape("rust", "src/x.rs", "//! A module.\n").is_empty());
 }
 
-/// What `rust` reports for the one doc `doc` of `item`, each as `rule: message`.
+/// What `rust` reports for the one doc `doc` of `item` as `rule: message`.
 fn item_doc(doc: &str, item: &str) -> Vec<String> {
     let tree = Tree::new(&[("x.rs", &format!("/// {doc}\n{item}\n"))]);
     let out = tree.run(&["rust", "x.rs"]).stdout;
@@ -300,8 +322,11 @@ fn rust_rejects_a_noun_phrase_of_of_that_starts_the_doc_of_a_function() {
 
 #[test]
 fn python_checks_the_summary_of_a_docstring_and_rejects_the_docs_of_tests() {
-    let doc = "def f():\n    \"\"\"One. Two.\"\"\"\n";
+    assert!(shape("python", "x.py", "def f():\n    \"\"\"One. Two.\"\"\"\n").is_empty());
+    let doc = "def f():\n    \"\"\"One. Two. Three.\"\"\"\n";
     assert_eq!(shape("python", "x.py", doc), ["2: reject: python_summary_sentence"]);
+    let doc = "def f():\n    \"\"\"The rows of the table that a view reads, sorted by their name.\"\"\"\n";
+    assert_eq!(shape("python", "x.py", doc), ["2: reject: python_summary_clauses"]);
     let module = "\"\"\"A test module.\"\"\"\n";
     assert_eq!(shape("python", "tests/test_x.py", module), ["1: reject: python_no_test_module_docs"]);
     assert_eq!(shape("python", "pkg/test_x.py", module), ["1: reject: python_no_test_module_docs"]);
@@ -460,7 +485,7 @@ fn a_rules_file_of_named_rules_rejects_a_name_that_it_does_not_know() {
     std::fs::write(tree.0.join("rust.txt"), "# A comment.\n\npython_summary_words\n").unwrap();
     let error = tree.try_run(&[tree.0.join("rust.txt").to_str().unwrap()]).err().unwrap();
     assert!(error.ends_with("rust.txt:3: python_summary_words is not a rule of this file, whose rules are:\n  \
-                             rust_summary_sentence\n  rust_summary_words\n  rust_no_test_module_docs\n  rust_no_test_docs\n  \
+                             rust_summary_sentence\n  rust_summary_words\n  rust_summary_clauses\n  rust_no_test_module_docs\n  rust_no_test_docs\n  \
                              rust_struct_doc\n  rust_enum_doc\n  rust_trait_doc\n  rust_fn_doc\n  \
                              rust_possessive_of\n  rust_error_words"));
 }
@@ -969,7 +994,7 @@ fn strings_prints_the_advice_of_each_rule_found_and_the_strings_advice() {
     assert!(out.stderr.contains("Consider who will read a message"), "{}", out.stderr);
 }
 
-/// Lists the context of each identifier of `text` that has `told`, `held`, `kept` or `given`, as `name=Context`.
+/// Lists the context of each identifier of `text` with `told`, `held`, `kept` or `given` as `name=Context`.
 ///
 /// An identifier without a context is listed as `name=-`.
 fn contexts(path: &str, text: &str) -> Vec<String> {

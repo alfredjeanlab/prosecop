@@ -1,4 +1,4 @@
-//! The check of identifiers, which fails where an identifier or a file name has a forbidden word of a [`Ruleset`].
+//! The check that an identifier or a file name does not have a forbidden word of a [`Ruleset`].
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -37,14 +37,14 @@ impl Scope {
     }
 }
 
-/// The forbidden words, with a lookup by length and first letter that needs no allocation.
+/// The forbidden words and a lookup by length and first letter that does not allocate.
 struct Forbidden {
     scopes: HashMap<String, Scope>,
     buckets: Vec<Vec<String>>,
 }
 
 impl Forbidden {
-    /// Parses the word list `text`, which is named `file` in errors, and adds the words of `--forbid` and `--allow`.
+    /// Parses the word list `text` of `file` and adds the words of `--forbid` and `--allow`.
     ///
     /// - A word of `--forbid` adds nothing where the list already forbids it.
     /// - A word of `--allow` is no longer forbidden, and a compound of `--allow` is allowed for each word that it has.
@@ -111,7 +111,7 @@ impl Forbidden {
         Some(letter(word.first()?)? * 26 + letter(word.get(1)?)?)
     }
 
-    /// Whether `word`, a run of ASCII letters compared without case, is forbidden.
+    /// Whether `word` is forbidden without regard to case.
     fn has(&self, word: &[u8]) -> bool {
         Self::bucket(word).is_some_and(|b| self.buckets[b].iter().any(|w| w.as_bytes().eq_ignore_ascii_case(word)))
     }
@@ -155,7 +155,7 @@ fn words<'a>(name: &'a [u8], mut f: impl FnMut(&'a [u8]) -> bool) -> bool {
 /// The macros are listed only after `fn` outside a test, since a macro that another file defines may make a test.
 type Ident = (usize, String, Context, Option<Vec<String>>);
 
-/// The identifiers with forbidden words and the test macros of one file, which wait for the macros of every file.
+/// The identifiers with forbidden words and the test macros of one file.
 ///
 /// A file that was not lexed, such as Markdown, has the default scan, so only the directories of its path are checked.
 #[derive(Default)]
@@ -203,7 +203,7 @@ fn scan(path: &str, text: &str, forbidden: &Forbidden) -> Scan {
     Scan { lexed: true, idents, macros }
 }
 
-/// Lists the `macro_rules!` macros of `text` whose bodies have a `#[test]`, since an invocation of one may make a test.
+/// Lists the `macro_rules!` macros of `text` whose bodies have a `#[test]`.
 fn test_macros(text: &str) -> Vec<String> {
     if memchr::memmem::find(text.as_bytes(), b"macro_rules!").is_none() {
         return Vec::new();
@@ -246,7 +246,7 @@ fn reasons<'a>(heading: &str, keys: &BTreeSet<String>, reason: impl Fn(&str) -> 
     keys.iter().fold(format!("{heading}\n"), |out, key| out + &format!("  {key}: {}\n", reason(key)))
 }
 
-/// Whether the identifiers of a file of `lang` are checked, which is every language that the lexer reads.
+/// Whether the identifiers of a file of `lang` are checked.
 pub fn reads(lang: Lang) -> bool {
     matches!(lang, Lang::Rust | Lang::Python | Lang::Script | Lang::C)
 }
@@ -266,12 +266,12 @@ impl Check {
         Ok(Check { name: ruleset.name.clone(), advice: ruleset.advice(Kind::Identifiers).to_string(), forbidden })
     }
 
-    /// Whether a file named `name` is opened, as for a language that the lexer reads or a script without a suffix.
+    /// Whether `name` is of a language that the lexer reads or of a script without a suffix.
     pub fn opens(name: &str) -> bool {
         Lang::from_name(name).map_or(!name.contains('.'), reads)
     }
 
-    /// Scans the file at `path`, whose text is `None` where [`Check::opens`] skips the file.
+    /// Scans the `text` of the file at `path` if [`Check::opens`] did not skip it.
     pub fn file(&self, path: &str, text: Option<&str>) -> Scan {
         text.map_or_else(Scan::default, |text| scan(path, text, &self.forbidden))
     }

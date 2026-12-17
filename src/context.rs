@@ -1,4 +1,4 @@
-//! The context of each identifier of a file, such as a local or a field, which an entry of a word list may allow.
+//! The context of each identifier of a file, such as a local or a field.
 //!
 //! A context is found from the tokens around an identifier, without parsing. An identifier after `.`, `->` or `::`
 //! is a use of a name that is declared elsewhere, so it has no context and is not checked. The one exception is an
@@ -6,10 +6,10 @@
 
 use crate::lex::{Lang, Token};
 
-/// The kind of declaration that an identifier makes or the place where it is used, which a word list may allow.
+/// The kind of declaration that an identifier makes or the place where it is used.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Context {
-    /// A name inside the parameters or the body of a function, which is neither a field nor a function.
+    /// A name that is neither a field nor a function, inside the parameters or the body of a function.
     Local,
     /// The name of a function where it is declared, or a name that is called.
     Function,
@@ -17,12 +17,12 @@ pub enum Context {
     Type,
     /// The name of a field where it is declared, such as in the body of a struct or a class.
     Field,
-    /// Any other name, such as a constant or a variant, which no context of a word list allows.
+    /// Any other name, such as a constant or a variant.
     Other,
 }
 
 impl Context {
-    /// The contexts that a word list may allow, by the word that allows each.
+    /// The contexts that a word list may allow and the word that allows each.
     pub const ALLOWED: [(&str, Context); 4] = [
         ("local", Context::Local),
         ("function", Context::Function),
@@ -36,38 +36,38 @@ impl Context {
     }
 }
 
-/// The kind of brace block that is open, which decides the context of an identifier directly inside it.
+/// The kind of brace block that decides the context of an identifier directly inside it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Block {
     Function,
-    /// The body of a struct, a union, a class or an interface, whose members are fields.
+    /// The body of a struct, a union, a class or an interface.
     Type,
-    /// The body of an enum, whose members are variants.
+    /// The body of an enum.
     Enum,
-    /// A Rust struct literal or pattern, such as `Run { elapsed: 0 }`, whose keys are uses of fields.
+    /// A Rust struct literal or pattern, such as `Run { elapsed: 0 }`.
     Literal,
     Other,
 }
 
-/// A block that is open, with the depth of brackets at its start, and in Python the indentation of its header.
+/// A block that is open and the depth of brackets at its start.
 struct Open {
     block: Block,
     brackets: usize,
     indent: usize,
 }
 
-/// The finder of the context of each identifier of one file, which sees every token of the file in order.
+/// The finder of the context of each identifier of one file.
 pub struct Contexts<'a> {
     text: &'a str,
     lang: Lang,
     blocks: Vec<Open>,
     /// The depth of parentheses and square brackets, and in Python of braces too.
     brackets: usize,
-    /// The block that a keyword such as `fn` or `struct` opens at the next brace, with the depth of brackets there.
+    /// The block that a keyword such as `fn` or `struct` opens at the next brace and the depth of brackets there.
     pending: Option<(Block, usize)>,
-    /// The count of open blocks where a C `typedef` started, which ends at the next `;` among them.
+    /// The count of open blocks where a C `typedef` started.
     typedef: Option<usize>,
-    /// The end of the last token, which tells where a Python line starts.
+    /// The end of the last token.
     last_end: usize,
     started: bool,
     /// Whether the current token starts a Python line, and the indentation of that line.
@@ -193,7 +193,7 @@ impl<'a> Contexts<'a> {
         self.blocks.last().map(|open| open.block)
     }
 
-    /// Whether the innermost block is `block`, at the depth of brackets where it opened.
+    /// Whether the innermost block is `block` and opened at the current depth of brackets.
     fn directly_in(&self, block: Block) -> bool {
         self.blocks.last().is_some_and(|open| open.block == block && open.brackets == self.brackets)
     }
@@ -296,7 +296,7 @@ impl<'a> Contexts<'a> {
         self.pending = Some((block, self.brackets));
     }
 
-    /// Whether an identifier directly in the body of a type, between `before` and `after`, declares a field.
+    /// Whether an identifier between `before` and `after` declares a field directly in the body of a type.
     fn field(&self, before: &[u8], after: &[u8], colon: bool, assign: bool) -> bool {
         let last = before.last().copied().unwrap_or(b'{');
         match self.lang {

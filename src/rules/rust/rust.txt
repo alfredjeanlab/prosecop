@@ -1,55 +1,61 @@
-# The named rules that `rust` checks Rust doc comments for, in the order in which they are reported.
+# The named rules that `rust` checks Rust doc comments for. They are reported in this order.
 #
-# - A line with the name of a rule turns that rule on.
-# - A line that starts with `#` is a comment, so a rule whose name is commented out is off.
+# - A line with the name of a rule turns the rule on.
+# - A line that starts with `#` is a comment. Comment out a rule to turn it off.
 # - Copy this file into a directory of rules to choose the rules of a repository.
 
-# The first paragraph of a doc is one sentence.
+# The first paragraph of a doc has at most two sentences.
 rust_summary_sentence
 
-# The first sentence of the doc of an item has at most 25 words. The doc of a module is exempt.
+# The first paragraph of the doc of an item has at most 25 words. Module docs are exempt.
 rust_summary_words
 
-# A test module, which is under `tests/` or in a file named `tests.rs`, does not have a module doc.
+# The first paragraph of a doc does not tack clauses onto a sentence after commas. Docs under nine words are exempt.
+#
+# - A clause starts with a word such as "which", "whose", "where", "with", "as", "each", "by" or "the".
+# - A clause also starts with a word that ends in "ed", as in "The rows, sorted by name".
+# - Two clauses after commas also count. A clause that starts with "if", "but" or "returning" does not count.
+# - The commas of a list, as in "a, b and c", do not start clauses.
+rust_summary_clauses
+
+# A test module does not have a module doc. A test module is under `tests/` or in a file named `tests.rs`.
 rust_no_test_module_docs
 
-# A `#[test]` function does not have a doc comment, because its name is the sentence.
+# A `#[test]` function does not have a doc comment. Its name is the sentence.
 rust_no_test_docs
 
-# The doc of a struct or a union describes its value, as in "The open brace block …", so it does not start with
-# "What", "How", "Whether" or "Where".
+# The doc of a struct or a union describes its value, as in "The open brace block …".
+# It does not start with "What", "How", "Whether" or "Where".
 rust_struct_doc
 
-# The doc of an enum describes its value, so it does not start with "What", "How", "Whether" or "Where".
+# The doc of an enum describes its value. It does not start with "What", "How", "Whether" or "Where".
 rust_enum_doc
 
-# The doc of a trait describes its types, as in "Types that …" or "A view that …", so it does not start with "What",
-# "How", "Whether" or "Where".
+# The doc of a trait describes its types, as in "Types that …" or "A view that …".
+# It does not start with "What", "How", "Whether" or "Where".
 rust_trait_doc
 
-# The doc of a function starts with a verb explaining what it does, also considering anything not obvious from its
-# signature, or with "Whether …" for a `bool`.
+# The doc of a function starts with a verb that describes what the function does.
+# The doc of a function that returns `bool` may start with "Whether …".
 #
-# - Its first clause is not a noun phrase of "A", "An" or "The" whose head noun takes an "of", as in "The name of
-#   the file".
-# - A filler verb before that noun phrase, as in "Finds the name of the file", does not fix it.
-# - It does not start with "Gives", "Takes", "Tells", "Says", "Answers" or "Asks", which are filler before any object,
-#   unless a word of the function's name starts with the same verb, as in "Asks the user" for `ask_user`.
+# - The first clause is not "A", "An" or "The" and a noun that takes an "of", as in "The name of the file".
+# - A filler verb before that noun does not fix it, as in "Finds the name of the file".
+# - The doc does not start with "Gives", "Takes", "Tells", "Says", "Answers" or "Asks", which are filler verbs.
+#   The exception is a function whose name has the same verb, as in "Asks the server" for `ask_server`.
 rust_fn_doc
 
-# A name says "of" only where the word does not mark a possessor that could be the receiver, as in `theme_of(doc)`
-# for `doc.theme()`.
+# A name does not use "of" for a possessor that could be the receiver. Write `doc.theme()` and not `theme_of(doc)`.
 #
-# - The possessor may be a type or a value of any type, as in `size_of::<T>()`, or an operand next to the receiver, as
-#   in `a.is_prefix_of(b)`.
+# - The possessor may be a type, as in `size_of::<T>()`.
+# - The possessor may be an operand next to the receiver, as in `a.is_prefix_of(b)`.
 # - The "of" may be part of a term, as in `end_of_file`, `power_of_two` or `out_of_range`.
 # - A final "of" may follow two or more words, as in `close_folder_of`.
-# - A foreign name, of an `extern` block, a `#[repr(C)]` struct or a broken case, is exempt.
+# - Foreign names are exempt. These are names of an `extern` block, of a `#[repr(C)]` struct, or in a broken case.
 rust_possessive_of
 
-# A local or a parameter whose written type is an error, such as `&io::Error`, is not named `why` or `what`.
+# A local or a parameter of an error type is not named `why` or `what`. An error type is one such as `&io::Error`.
 #
-# - It is named `err` or `error`, or `exc` or `exception` where the type says so. A local or a closure's parameter may
-#   also be named `e`.
-# - A type that says the same word, as in `why: WhyError`, is exempt.
+# - Name it `err` or `error`. Name it `exc` or `exception` if the type is an exception.
+# - A local or a closure parameter may also be named `e`.
+# - A type with the same word is exempt, as in `why: WhyError`.
 rust_error_words

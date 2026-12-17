@@ -1,1 +1,4 @@
-Prefer a rewording that keeps a doc a similar length or shorter.
+Keep a doc the same length or make it shorter.
+
+To fix a summary with tacked-on clauses, drop the detail.
+Do not move it to a later sentence or paragraph.

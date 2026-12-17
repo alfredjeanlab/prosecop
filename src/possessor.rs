@@ -88,7 +88,7 @@ const PREPOSITIONS: &[&str] = &[
 /// The bounds that every type meets or that only limit a lifetime, so that a parameter with no others is any type.
 const MARKERS: &[&str] = &["Sized", "Send", "Sync", "Unpin", "Any"];
 
-/// The words that start a part of every member of a whole, such as "each" in `rows_of_each`, rather than a possessor.
+/// The words that mark every member of a whole rather than a possessor, such as "each" in `rows_of_each`.
 const DETERMINERS: &[&str] = &["each", "all", "every", "any", "a", "an", "the", "its", "their", "both", "one", "some"];
 
 /// The words that count, so that "number of rows" is better said as `row_count`.
@@ -108,7 +108,7 @@ pub fn check(text: &str, rule: &'static str) -> Vec<Found> {
     scan.found
 }
 
-/// A token of Rust code without comments or literals, by its text and byte offset.
+/// A token of Rust code without comments or literals.
 #[derive(Clone, Copy)]
 struct Token<'a> {
     text: &'a str,
@@ -195,14 +195,14 @@ pub fn words(name: &str) -> Vec<String> {
 /// The kind of block whose items a scan reads, and so what a function inside the block may be.
 enum Place {
     Module,
-    /// The body of an `impl`, by whether it implements a trait and by the head of its type, such as `Kind`.
+    /// The body of an `impl`.
     Impl {
         implements_trait: bool,
         self_type: String,
     },
     /// The body of a trait, by its name.
     Trait(String),
-    /// The body of a function, whose `let` and `for` bind variables.
+    /// The body of a function.
     Body,
 }
 
@@ -262,7 +262,7 @@ impl Declaration {
         }
     }
 
-    /// Whether `name` breaks the case that Rust gives this kind of name, as a name copied from elsewhere may.
+    /// Whether `name` breaks the case that Rust gives this kind of name.
     fn breaks_case(self, name: &str) -> bool {
         match self {
             Declaration::Type | Declaration::Variant => {
@@ -274,7 +274,7 @@ impl Declaration {
     }
 }
 
-/// A parameter of a function, by the words of its type.
+/// A parameter of a function.
 struct Parameter<'a> {
     /// The name that the pattern binds, or empty for a pattern that destructures.
     name: &'a str,
@@ -284,24 +284,24 @@ struct Parameter<'a> {
     type_tokens: Vec<&'a str>,
     /// The last segment of the path of the type, such as `Token` for `&mut crate::Token<'a>`, or `slice`.
     head: String,
-    /// The type with its references and pointers taken off, as a single identifier where it is one.
+    /// The type without references and pointers, if that is a single identifier.
     bare: Option<&'a str>,
 }
 
-/// The signature of a function, read from its tokens.
+/// The signature of a function.
 struct Signature<'a> {
     name: &'a str,
     receiver: bool,
     parameters: Vec<Parameter<'a>>,
-    /// The type parameters that may be any type, since their only bounds are [`MARKERS`] or lifetimes.
+    /// The type parameters whose only bounds are [`MARKERS`] or lifetimes.
     any_types: Vec<&'a str>,
     /// Whether a type parameter is in the type of no parameter, so that a caller names it as in `size_of::<T>()`.
     names_type: bool,
-    /// Whether the function returns an owned `Self` or type of the impl, bare or in an `Option`, a `Result` or a `Box`.
+    /// Whether the function returns an owned `Self` or type of the impl, even inside an `Option`, `Result` or `Box`.
     ///
     /// A borrowed one, as in `&'static Self`, is an instance that exists already, so it does not count.
     returns_self: bool,
-    /// The head of the type that the function returns, past an `Option`, a `Result` or a `Box`, or empty.
+    /// The head of the returned type inside any `Option`, `Result` or `Box`, or empty.
     returns: String,
 }
 
@@ -313,7 +313,7 @@ impl Signature<'_> {
                 && self.parameters.iter().all(|p| p.bare.is_some_and(|b| self.any_types.contains(&b)))
     }
 
-    /// Whether `operand`, the words after an "of", each name a part of the name or the type of one parameter.
+    /// Whether the words in `operand` each name a part of the name or the type of one parameter.
     fn describes_parameter(&self, operand: &[String]) -> bool {
         self.parameters.iter().any(|p| {
             let known: Vec<String> = words(p.name).into_iter().chain(words(&p.head)).collect();
@@ -332,7 +332,7 @@ pub struct Scan<'a> {
 }
 
 impl<'a> Scan<'a> {
-    /// Splits `code`, which [`rust_code`] has blanked, into the tokens of a scan that reports under `rule`.
+    /// Splits `code` from [`rust_code`] into the tokens of a scan that reports under `rule`.
     pub fn new(code: &'a str, rule: &'static str) -> Scan<'a> {
         let tokens = tokens(code);
         let partners = partners(&tokens);
@@ -707,7 +707,7 @@ impl<'a> Scan<'a> {
         heads
     }
 
-    /// Checks the name at `k` of `declaration`, unless it is `foreign` or breaks the case of `declaration`.
+    /// Checks the name at `k` of `declaration` unless it is `foreign` or breaks the case of `declaration`.
     fn name(&mut self, k: usize, declaration: Declaration, foreign: bool) {
         let name = self.text(k);
         if foreign || !has_possessive(name) || declaration.breaks_case(name) {
@@ -857,7 +857,7 @@ fn head(tokens: &[&str]) -> String {
     last.to_string()
 }
 
-/// Reads `tokens` as the type that a function returns, and returns its head past an `Option`, a `Result` or a `Box`.
+/// Reads `tokens` as a returned type and takes its head from inside any `Option`, `Result` or `Box`.
 fn returned(tokens: &[&str]) -> String {
     let outer = head(tokens);
     match tokens.iter().position(|t| *t == "<") {
@@ -964,7 +964,7 @@ fn swapped(words: &[String], k: usize) -> Option<Vec<String>> {
     Some(words[..k - 1].iter().cloned().chain(pair).chain(words[k + 2..].iter().cloned()).collect())
 }
 
-/// The advice for a phrase "X of Y" inside `name`, whose words are `words` and whose possessive "of" is at `k`.
+/// The advice for the phrase "X of Y" in `name` whose possessive "of" is `words[k]`.
 fn inner_advice(name: &str, words: &[String], k: usize) -> String {
     let (before, after) = (words[k - 1].as_str(), words[k + 1].as_str());
     match swapped(words, k) {

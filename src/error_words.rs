@@ -4,10 +4,10 @@ use crate::lex::rust_code;
 use crate::patterns::Found;
 use crate::possessor::{Scan, words, written};
 
-/// The names that the rule rejects for an error, unless the type says the same word.
+/// The names that the rule rejects for an error unless the type says the same word.
 const NAMES: &[&str] = &["why", "what"];
 
-/// The place that binds a name, which decides whether the name may be as short as `e`.
+/// The place that binds a name and decides whether the name may be as short as `e`.
 #[derive(Clone, Copy, PartialEq)]
 enum Binding {
     Variable,
@@ -64,7 +64,7 @@ fn starts_expression(token: &str) -> bool {
     )
 }
 
-/// Scans from `k` inside a `let` to the token that ends its type, past any `=` inside angle brackets.
+/// Scans from `k` inside a `let` to the token that ends its type.
 fn type_end(scan: &Scan, mut k: usize, end: usize) -> usize {
     loop {
         k = scan.find(k, end, &["<", "=", ";", "else"]);
@@ -75,7 +75,7 @@ fn type_end(scan: &Scan, mut k: usize, end: usize) -> usize {
     }
 }
 
-/// Checks each of the parameters of `kind` in the range `list`, which commas separate.
+/// Checks each of the parameters of `kind` in the range `list`.
 fn parameters(scan: &mut Scan, list: (usize, usize), kind: Binding) {
     for part in scan.split(list.0, list.1) {
         binding(scan, part, kind);
