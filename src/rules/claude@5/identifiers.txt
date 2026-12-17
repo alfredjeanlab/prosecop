@@ -59,3 +59,9 @@ wanting      # The word may mean an expected value, a request, a dependency, a s
 bring        # The verb may mean to fetch, to load, to import, to move or to cause. The identifier should name which of these it is, such as fetch, load, import or move.
 =painted     # The verb may mean drawn, rendered, filled, styled or marked. The identifier should name which of these it is, such as rendered, filled, styled or dirty.
 =looked      # The verb may mean to search, to read, to query or to inspect. The identifier should name the result or the state, such as found, cached, visited or checked.
+=why only type  # The word may mean a reason, a cause, an error or an explanation. The type should name which of these it is, such as Reason, Cause or Error.
+=what only type  # The word may mean a kind, a subject, a target or a content. The type should name which of these it is, such as Kind, Subject, Target or Content.
+=how only type  # The word may mean a method, a mode, a strategy or a format. The type should name which of these it is, such as Method, Mode, Strategy or Format.
+=when only type  # The word may mean a time, a schedule, a trigger or a condition. The type should name which of these it is, such as Timestamp, Schedule, Trigger or Condition.
+=where only type  # The word may mean a place, a path, a position or a filter. The type should name which of these it is, such as Location, Path, Position or Filter.
+=who only type  # The word may mean a user, an owner, an author or a caller. The type should name which of these it is, such as User, Owner, Author or Caller.

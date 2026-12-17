@@ -57,7 +57,11 @@ impl Kind {
 #[derive(Default)]
 pub struct Ruleset {
     pub name: String,
-    /// One forbidden word per line, then `except PATH ...` or `allow COMPOUND|CONTEXT ...`, then `# reason`.
+    /// One forbidden word per line, then any of these, then `# reason`.
+    ///
+    /// - `except PATH ...` allows the word under each path.
+    /// - `allow COMPOUND|CONTEXT ...` allows the word in each compound or context.
+    /// - `only CONTEXT ...` allows the word outside those contexts, file names included.
     ///
     /// A word written `=least` is forbidden only as a whole name, such as `least`, and not in a compound such as
     /// `least_squares`.

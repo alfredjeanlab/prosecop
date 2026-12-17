@@ -1120,3 +1120,23 @@ fn code_allows_a_word_in_the_contexts_that_its_entry_names() {
         error.contains("identifiers.txt:1: `locla` is not a context, which is one of local, function, type, field")
     );
 }
+
+#[test]
+fn code_forbids_a_question_word_only_as_the_whole_name_of_a_type() {
+    for (word, name) in
+        [("why", "Why"), ("what", "What"), ("how", "How"), ("when", "When"), ("where", "Where"), ("who", "Who")]
+    {
+        let constant = word.to_uppercase();
+        let rust = format!(
+            "struct {name} {{ {word}: u8 }}\nenum E {{ {name} }}\nconst {constant}: u8 = 1;\nstruct {name}Not;\n\
+             fn {word}({word}: u8) {{\n    let {word} = {word};\n}}\n"
+        );
+        let python = format!("{word} = 1\nclass {name}: pass\n");
+        let path = format!("{word}/{word}.rs");
+        let tree = Tree::new(&[(&path, &rust), (&format!("{word}/b.py"), &python)]);
+        let out = tree.run(&["claude@5/identifiers.txt", word]).stdout;
+        let mut lines: Vec<&str> = out.lines().collect();
+        lines.sort();
+        assert_eq!(lines, [format!("{word}/b.py:2: {word} in {name}"), format!("{path}:1: {word} in {name}")]);
+    }
+}

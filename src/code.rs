@@ -14,6 +14,8 @@ struct Scope {
     paths: Vec<String>,
     compounds: Vec<Vec<String>>,
     contexts: Vec<Context>,
+    /// The only contexts where the word is forbidden, or empty where it is forbidden in all of them.
+    only: Vec<Context>,
     exact: bool,
     reason: String,
 }
@@ -25,6 +27,7 @@ impl Scope {
     /// A file name has no context.
     fn allows(&self, path: &str, parts: &[String], index: usize, stem_len: usize, context: Option<Context>) -> bool {
         self.exact && stem_len != 1
+            || !self.only.is_empty() && !context.is_some_and(|c| self.only.contains(&c))
             || context.is_some_and(|c| self.contexts.contains(&c))
             || self.paths.iter().any(|p| path.starts_with(p.as_str()))
             || self.compounds.iter().any(|compound| {
@@ -53,16 +56,17 @@ impl Forbidden {
             let Some(word) = tokens.next() else { continue };
             let (word, exact) = word.strip_prefix('=').map_or((word, false), |w| (w, true));
             let mut scope = Scope { exact, reason: reason.trim().to_string(), ..Scope::default() };
-            let mut target = None;
+            let mut target = "";
             for token in tokens {
                 match token {
-                    "except" | "allow" => target = Some(token == "except"),
-                    path if target == Some(true) => scope.paths.push(path.to_string()),
-                    compound if target == Some(false) && compound.contains('_') => {
+                    "except" | "allow" | "only" => target = token,
+                    path if target == "except" => scope.paths.push(path.to_string()),
+                    compound if target == "allow" && compound.contains('_') => {
                         scope.compounds.push(compound.to_lowercase().split('_').map(String::from).collect())
                     }
-                    context if target == Some(false) => {
-                        scope.contexts.push(Context::from_word(context).ok_or_else(|| {
+                    context if !target.is_empty() => {
+                        let contexts = if target == "only" { &mut scope.only } else { &mut scope.contexts };
+                        contexts.push(Context::from_word(context).ok_or_else(|| {
                             let contexts: Vec<&str> = Context::ALLOWED.iter().map(|(w, _)| *w).collect();
                             let contexts = contexts.join(", ");
                             format!("{file}:{}: `{context}` is not a context, which is one of {contexts}", n + 1)
