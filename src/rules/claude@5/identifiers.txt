@@ -21,6 +21,7 @@ holders      # The verb may mean to contain, to own, to keep or to lock. The ide
 asked        # The word may refer to a request, a query or a question put to a person. The identifier should name the request, the query or its subject.
 asker        # The word may refer to a request, a query or a question put to a person. The identifier should name the request, the query or its subject.
 askers       # The word may refer to a request, a query or a question put to a person. The identifier should name the request, the query or its subject.
+asking       # The word may refer to a request, a query or a question put to a person. The identifier should name the request, the query or its subject.
 answerer     # The word may refer to a reply, a result or the one who replies. The identifier should name the reply, the result or the service that returns it.
 answerers    # The word may refer to a reply, a result or the one who replies. The identifier should name the reply, the result or the service that returns it.
 answered     # The word may refer to a reply or a result. The identifier should name the reply, the result or the service that returns it.
