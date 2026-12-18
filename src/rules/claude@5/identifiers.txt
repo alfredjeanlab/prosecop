@@ -49,6 +49,9 @@ tells        # The verb may mean to notify, to respond, to report or to send. Th
 =least       # The word may mean a minimum, a lower bound or the smallest of several. The identifier should name which of these it is, such as a min, a floor or a lower bound.
 =most        # The word may mean a maximum, an upper bound or the largest of several. The identifier should name which of these it is, such as a max, a ceiling or an upper bound.
 =alone       # The word may mean single, isolated, unchanged or without the rest. The identifier should name which of these it is, such as single, only, bare or standalone.
+anew         # The word says only that a thing happens again. The identifier should name the operation, such as rebind, rescan or recompute.
+afresh       # The word says only that a thing happens again. The identifier should name the operation, such as rebind, rescan or recompute.
+alike        # The word says only that two things match. The identifier should name what matches and how, such as same_output, equal or identical.
 =near        # The word may mean close in distance, in time or in value. The identifier should name the measure and its limit, such as a distance, a tolerance or a threshold.
 =wants       # The word may mean an expected value, a request, a dependency, a selection or a missing item. The identifier should name which of these it is, such as expected, target, requires, selected or missing.
 want allow local  # The word may mean an expected value, a request, a dependency, a selection or a missing item. The identifier should name which of these it is, such as expected, target, requires, selected or missing.

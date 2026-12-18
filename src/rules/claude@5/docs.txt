@@ -115,6 +115,13 @@ markdown = true
 pattern = (?i)\bstand(?:s|ing)?\s+alone\s*(?:[.;:!?]|$)
 advice = Say what the thing is without the rest, as in "a ticker without a market".
 
+# An "anew" or "afresh" says only that a thing happens again, and an "alike" says only that two things match.
+[anew afresh alike]
+verdict = reject
+markdown = true
+pattern = (?i)\b(?:anew|afresh|alike)\b
+advice = Name the operation or what matches, as in "rebinds" for "binds anew", "recomputed" for "computed afresh" or "prints the same text" for "prints alike".
+
 # A passive "said" or "told" for a text that is shown, sent or reported, as in "a diagnostic is said at the call".
 [passive said]
 verdict = reject
@@ -139,7 +146,7 @@ advice = Name the request and who makes it, as in "is requested", "requests from
 [laid]
 verdict = reject
 markdown = true
-pattern = (?i)\b(?:is|are|was|were|be|been|being)\s+laid\s+(?:at|as|over|on|in|into|alike|anew)\b|\blays\s+(?:(?!out\b)[a-z`'_]+\s+){0,3}?(?:as|at|on|over|into|alike|anew)\b
+pattern = (?i)\b(?:is|are|was|were|be|been|being)\s+laid\s+(?:at|as|over|on|in|into)\b|\blays\s+(?:(?!out\b)[a-z`'_]+\s+){0,3}?(?:as|at|on|over|into)\b
 advice = Name the operation, as in "is stored as a header", "is allocated on the heap" or "is overlaid on".
 
 [owed]
