@@ -177,7 +177,6 @@ impl Root {
 }
 
 /// Normalizes `path` by removing `.` segments, or returns `.` for an empty path.
-///
 /// Segments are separated by `/` on every platform.
 fn display(path: &Path) -> String {
     let parts: PathBuf = path.components().filter(|c| *c != Component::CurDir).collect();

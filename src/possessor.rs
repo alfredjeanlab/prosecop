@@ -1057,9 +1057,7 @@ fn function_advice(signature: &Signature, owner: Option<&str>, concrete: bool) -
 
 /// Advises how to rename `name` of a declaration other than a function, or returns `None`.
 ///
-/// The name is `generic` where a `<` follows it.
-///
-/// The result is `None` where "of" in the name does not mark a possessor.
+/// The name is `generic` where a `<` follows it. The result is `None` where "of" in the name does not mark a possessor.
 fn name_advice(name: &str, declaration: Declaration, generic: bool) -> Option<String> {
     let parts = words(name);
     let &k = possessive(&parts).first()?;

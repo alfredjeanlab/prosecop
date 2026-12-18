@@ -393,7 +393,7 @@ pub struct Docstring {
 
 /// Parses the Python `source` with lines `source_lines`, and lists its docstrings breadth first through its tree.
 ///
-/// A docstring is one of these string literals.
+/// A docstring is one of these string literals:
 ///
 /// - A string literal that is the first statement of the module, a function or a class.
 /// - A string literal after an annotated assignment in the body of a class.

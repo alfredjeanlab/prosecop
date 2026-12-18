@@ -227,6 +227,25 @@ fn rust_rejects_a_summary_that_tacks_on_clauses_after_commas() {
 }
 
 #[test]
+fn rust_rejects_a_short_sentence_in_a_paragraph_of_its_own() {
+    let doc = |text: &str| shape("rust", "x.rs", &format!("{text}\nconst C: u8 = 0;\n"));
+    let split = "/// The old line that matches a line of the new text.\n///\n/// It is `None` for a line in a hunk.";
+    assert_eq!(doc(split), ["3: reject: rust_short_paragraph"]);
+    let chain = "/// The tree of every path.\n///\n/// It is `None` until it is laid out.\n///\n/// A filter keeps it.";
+    assert_eq!(doc(chain), ["3: reject: rust_short_paragraph", "5: reject: rust_short_paragraph"]);
+    assert!(
+        doc("/// The tree of every path. It is `None` until it is laid out.\n///\n/// A filter keeps it.").is_empty()
+    );
+    let long = format!("/// The tree{}.\n///\n/// It is `None` until it is laid out.", " of every path".repeat(7));
+    assert!(doc(&long).is_empty());
+    assert!(doc("/// The tree.\n///\n/// # Panics\n///\n/// It panics.").is_empty());
+    assert!(doc("/// The tree.\n///\n/// - It is short.").is_empty());
+    assert!(doc("/// The tree is this:\n///\n/// It is short.").is_empty());
+    assert!(doc("/// The tree.\n///\n/// It is one of these:\n///\n/// - A leaf.").is_empty());
+    assert!(doc("/// The tree.\n///\n/// ```\n/// x\n/// ```\n///\n/// It is short.").is_empty());
+}
+
+#[test]
 fn rust_rejects_the_docs_of_tests() {
     assert_eq!(shape("rust", "x.rs", "/// The test.\n#[test]\nfn f() {}\n"), ["1: reject: rust_no_test_docs"]);
     let attributed = "/// The test.\n#[tokio::test]\n#[ignore]\nasync fn f() {}\n";
@@ -327,6 +346,10 @@ fn python_checks_the_summary_of_a_docstring_and_rejects_the_docs_of_tests() {
     assert_eq!(shape("python", "x.py", doc), ["2: reject: python_summary_sentence"]);
     let doc = "def f():\n    \"\"\"The rows of the table that a view reads, sorted by their name.\"\"\"\n";
     assert_eq!(shape("python", "x.py", doc), ["2: reject: python_summary_clauses"]);
+    let doc = "def f():\n    \"\"\"The rows.\n\n    They are sorted.\n    \"\"\"\n";
+    assert_eq!(shape("python", "x.py", doc), ["4: reject: python_short_paragraph"]);
+    let doc = "def f(a, b):\n    \"\"\"The rows.\n\n    Parameters:\n        a: The rows.\n        b: The rows.\n    \"\"\"\n";
+    assert!(shape("python", "x.py", doc).is_empty());
     let module = "\"\"\"A test module.\"\"\"\n";
     assert_eq!(shape("python", "tests/test_x.py", module), ["1: reject: python_no_test_module_docs"]);
     assert_eq!(shape("python", "pkg/test_x.py", module), ["1: reject: python_no_test_module_docs"]);
@@ -485,7 +508,7 @@ fn a_rules_file_of_named_rules_rejects_a_name_that_it_does_not_know() {
     std::fs::write(tree.0.join("rust.txt"), "# A comment.\n\npython_summary_words\n").unwrap();
     let error = tree.try_run(&[tree.0.join("rust.txt").to_str().unwrap()]).err().unwrap();
     assert!(error.ends_with("rust.txt:3: python_summary_words is not a rule of this file, whose rules are:\n  \
-                             rust_summary_sentence\n  rust_summary_words\n  rust_summary_clauses\n  rust_no_test_module_docs\n  rust_no_test_docs\n  \
+                             rust_summary_sentence\n  rust_summary_words\n  rust_summary_clauses\n  rust_short_paragraph\n  rust_no_test_module_docs\n  rust_no_test_docs\n  \
                              rust_struct_doc\n  rust_enum_doc\n  rust_trait_doc\n  rust_fn_doc\n  \
                              rust_possessive_of\n  rust_error_words"));
 }
@@ -995,7 +1018,6 @@ fn strings_prints_the_advice_of_each_rule_found_and_the_strings_advice() {
 }
 
 /// Lists the context of each identifier of `text` with `told`, `held`, `kept` or `given` as `name=Context`.
-///
 /// An identifier without a context is listed as `name=-`.
 fn contexts(path: &str, text: &str) -> Vec<String> {
     let lang = crate::lex::Lang::from_name(path).unwrap();

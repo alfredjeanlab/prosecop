@@ -42,7 +42,6 @@ struct Rule {
     /// A faster pattern without the lookaheads that finds a paragraph worth matching.
     superset: Option<Regex>,
     /// The pattern with lookaheads that is compiled when a paragraph first needs it.
-    ///
     /// Compiling one takes longer than checking most files.
     exact: OnceLock<Fancy>,
     lookahead: bool,

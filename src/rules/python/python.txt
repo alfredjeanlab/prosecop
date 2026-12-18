@@ -9,6 +9,10 @@ python_summary_words
 # The first paragraph of a docstring does not tack clauses onto a sentence after commas. See `rust_summary_clauses`.
 python_summary_clauses
 
+# A paragraph of one sentence does not stand alone where it fits in the paragraph before it.
+# See `rust_short_paragraph`.
+python_short_paragraph
+
 # A test module does not have a module docstring.
 # A test module is under `test/` or `tests/`, or in a file named `test_*.py` or `tests.py`.
 python_no_test_module_docs

@@ -1,5 +1,4 @@
 //! The check of docs, prose and comments against the rules of a ruleset's `docs.txt`.
-//!
 //! Each violation is reported with the name of its rule.
 //!
 //! A Rust doc and a Python docstring are checked for the rules of prose, and [`crate::shape`] checks their shape.

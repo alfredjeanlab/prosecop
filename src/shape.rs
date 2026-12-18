@@ -27,6 +27,7 @@ enum Rule {
     RustSummarySentence,
     RustSummaryWords,
     RustSummaryClauses,
+    RustShortParagraph,
     RustNoTestModuleDocs,
     RustNoTestDocs,
     RustStructDoc,
@@ -38,15 +39,17 @@ enum Rule {
     PythonSummarySentence,
     PythonSummaryWords,
     PythonSummaryClauses,
+    PythonShortParagraph,
     PythonNoTestModuleDocs,
     PythonNoTestDocs,
 }
 
 impl Rule {
-    const ALL: [Rule; 16] = [
+    const ALL: [Rule; 18] = [
         Rule::RustSummarySentence,
         Rule::RustSummaryWords,
         Rule::RustSummaryClauses,
+        Rule::RustShortParagraph,
         Rule::RustNoTestModuleDocs,
         Rule::RustNoTestDocs,
         Rule::RustStructDoc,
@@ -58,6 +61,7 @@ impl Rule {
         Rule::PythonSummarySentence,
         Rule::PythonSummaryWords,
         Rule::PythonSummaryClauses,
+        Rule::PythonShortParagraph,
         Rule::PythonNoTestModuleDocs,
         Rule::PythonNoTestDocs,
     ];
@@ -68,6 +72,7 @@ impl Rule {
             Rule::RustSummarySentence => "rust_summary_sentence",
             Rule::RustSummaryWords => "rust_summary_words",
             Rule::RustSummaryClauses => "rust_summary_clauses",
+            Rule::RustShortParagraph => "rust_short_paragraph",
             Rule::RustNoTestModuleDocs => "rust_no_test_module_docs",
             Rule::RustNoTestDocs => "rust_no_test_docs",
             Rule::RustStructDoc => "rust_struct_doc",
@@ -79,6 +84,7 @@ impl Rule {
             Rule::PythonSummarySentence => "python_summary_sentence",
             Rule::PythonSummaryWords => "python_summary_words",
             Rule::PythonSummaryClauses => "python_summary_clauses",
+            Rule::PythonShortParagraph => "python_short_paragraph",
             Rule::PythonNoTestModuleDocs => "python_no_test_module_docs",
             Rule::PythonNoTestDocs => "python_no_test_docs",
         }
@@ -89,6 +95,7 @@ impl Rule {
             Rule::PythonSummarySentence
             | Rule::PythonSummaryWords
             | Rule::PythonSummaryClauses
+            | Rule::PythonShortParagraph
             | Rule::PythonNoTestModuleDocs
             | Rule::PythonNoTestDocs => Lang::Python,
             _ => Lang::Rust,
@@ -202,6 +209,7 @@ impl Check {
                 let lines: Vec<(usize, &str)> = (start + 1..).zip(block).collect();
                 let rules = (Rule::RustSummarySentence, Rule::RustSummaryWords, Rule::RustSummaryClauses);
                 self.summary(rules, kind == '!', &lines, &mut found);
+                self.short_paragraphs(Rule::RustShortParagraph, &lines, &mut found);
             }
         }
         if self.on(Rule::RustPossessiveOf) {
@@ -232,6 +240,7 @@ impl Check {
             let lines: Vec<(usize, &str)> = prose.iter().map(|(k, line)| (doc.start + k + 1, line.as_str())).collect();
             let rules = (Rule::PythonSummarySentence, Rule::PythonSummaryWords, Rule::PythonSummaryClauses);
             self.summary(rules, doc.kind == '!', &lines, &mut found);
+            self.short_paragraphs(Rule::PythonShortParagraph, &lines, &mut found);
         }
         found
     }
@@ -337,6 +346,48 @@ impl Check {
             found.push((first, rules.2.name(), message, true));
         }
     }
+
+    /// Adds to `found` each paragraph of `lines` that is one sentence and fits in the paragraph before it.
+    ///
+    /// Two paragraphs fit together where they have at most [`SUMMARY_SENTENCES`] sentences and [`SUMMARY_WORDS`] words.
+    /// The rule skips a pair of paragraphs in these cases:
+    ///
+    /// - Either one is a heading or a list item.
+    /// - Either one ends in a colon, which introduces what follows.
+    /// - A block of code or more than one blank line is between them.
+    fn short_paragraphs(&self, rule: Rule, lines: &[(usize, &str)], found: &mut Vec<Found>) {
+        if !self.on(rule) {
+            return;
+        }
+        let groups = paragraphs(lines.iter().copied());
+        for pair in groups.windows(2) {
+            let (before, after) = (&pair[0], &pair[1]);
+            let prose = |group: &[(usize, &str)]| {
+                !group[0].1.starts_with('#')
+                    && list_item(group[0].1).is_none()
+                    && !group[group.len() - 1].1.ends_with(':')
+            };
+            let (last, first) = (before[before.len() - 1], after[0]);
+            if !prose(before) || !prose(after) || first.0 != last.0 + 2 {
+                continue;
+            }
+            let (before, after) = (Paragraph::new(before, false), Paragraph::new(after, false));
+            let count = sentences(after.text()).len();
+            let sentence_count = sentences(before.text()).len() + count;
+            if count == 1
+                && sentence_count <= SUMMARY_SENTENCES
+                && word_count(before.text()) + word_count(after.text()) <= SUMMARY_WORDS
+            {
+                let message = "the sentence fits in the paragraph before it, so join the two paragraphs".into();
+                found.push((first.0, rule.name(), message, true));
+            }
+        }
+    }
+}
+
+/// Splits `text` on spaces and counts its words.
+fn word_count(text: &str) -> usize {
+    text.split(py_space).filter(|w| !w.is_empty()).count()
 }
 
 /// The verbs that are filler before any object in the doc of a function and the stems that allow them.
