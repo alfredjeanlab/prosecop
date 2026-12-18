@@ -2,6 +2,7 @@ lay          # The verb may mean to place, to arrange or to write. The identifie
 laid         # The verb may mean to place, to arrange or to write. The identifier should name the result, such as a layout, an offset or a size.
 lays         # The verb may mean to place, to arrange or to write. The identifier should name the result, such as a layout, an offset or a size.
 beside       # The word gives only a position next to another thing. The identifier should name what the thing is or does.
+=aside       # The word gives only a position apart from other things. The identifier should name what the thing is or why it is kept apart, such as reserved, skipped or deferred.
 =made        # The verb may mean to build, to allocate, to compute or to cause. The identifier should name the result or the operation itself.
 makes        # The verb may mean to build, to allocate, to compute or to cause. The identifier should name the result or the operation itself.
 making       # The verb may mean to build, to allocate, to compute or to cause. The identifier should name the result or the operation itself.
