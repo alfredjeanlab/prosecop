@@ -18,8 +18,8 @@ rust_summary_words
 # - The commas of a list, as in "a, b and c", do not start clauses.
 rust_summary_clauses
 
-# A paragraph of one sentence does not stand alone where it fits in the paragraph before it.
-# The two fit where together they have at most two sentences and 25 words.
+# Two paragraphs of one short sentence each are one paragraph, as in "Returns the tree. Fails if it is empty."
+# A sentence is short where it has at most eight words.
 rust_short_paragraph
 
 # A test module does not have a module doc. A test module is under `tests/` or in a file named `tests.rs`.

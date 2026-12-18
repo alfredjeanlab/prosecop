@@ -9,7 +9,7 @@ python_summary_words
 # The first paragraph of a docstring does not tack clauses onto a sentence after commas. See `rust_summary_clauses`.
 python_summary_clauses
 
-# A paragraph of one sentence does not stand alone where it fits in the paragraph before it.
+# Two paragraphs of one short sentence each are one paragraph.
 # See `rust_short_paragraph`.
 python_short_paragraph
 

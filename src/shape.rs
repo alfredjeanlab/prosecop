@@ -21,6 +21,9 @@ const SUMMARY_WORDS: usize = 25;
 /// The most sentences of the first paragraph of a doc.
 const SUMMARY_SENTENCES: usize = 2;
 
+/// The most words of each sentence in a pair that `rust_short_paragraph` and `python_short_paragraph` join.
+const SHORT_SENTENCE_WORDS: usize = 8;
+
 /// A rule that a rules file may turn on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Rule {
@@ -347,9 +350,9 @@ impl Check {
         }
     }
 
-    /// Adds to `found` each paragraph of `lines` that is one sentence and fits in the paragraph before it.
+    /// Adds to `found` each paragraph of `lines` that is one short sentence after another such paragraph.
     ///
-    /// Two paragraphs fit together where they have at most [`SUMMARY_SENTENCES`] sentences and [`SUMMARY_WORDS`] words.
+    /// A sentence is short where it has at most [`SHORT_SENTENCE_WORDS`] words.
     /// The rule skips a pair of paragraphs in these cases:
     ///
     /// - Either one is a heading or a list item.
@@ -372,13 +375,11 @@ impl Check {
                 continue;
             }
             let (before, after) = (Paragraph::new(before, false), Paragraph::new(after, false));
-            let count = sentences(after.text()).len();
-            let sentence_count = sentences(before.text()).len() + count;
-            if count == 1
-                && sentence_count <= SUMMARY_SENTENCES
-                && word_count(before.text()) + word_count(after.text()) <= SUMMARY_WORDS
-            {
-                let message = "the sentence fits in the paragraph before it, so join the two paragraphs".into();
+            let short = |paragraph: &Paragraph| {
+                sentences(paragraph.text()).len() == 1 && word_count(paragraph.text()) <= SHORT_SENTENCE_WORDS
+            };
+            if short(&before) && short(&after) {
+                let message = "put this sentence in the paragraph before it, as its second sentence".into();
                 found.push((first.0, rule.name(), message, true));
             }
         }

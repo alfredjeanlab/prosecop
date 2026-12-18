@@ -229,8 +229,11 @@ fn rust_rejects_a_summary_that_tacks_on_clauses_after_commas() {
 #[test]
 fn rust_rejects_a_short_sentence_in_a_paragraph_of_its_own() {
     let doc = |text: &str| shape("rust", "x.rs", &format!("{text}\nconst C: u8 = 0;\n"));
-    let split = "/// The old line that matches a line of the new text.\n///\n/// It is `None` for a line in a hunk.";
+    let split = "/// Returns the flurbular fitbaz.\n///\n/// Fails if not fangdang.";
     assert_eq!(doc(split), ["3: reject: rust_short_paragraph"]);
+    assert!(doc("/// The old line that matches a line of the new text.\n///\n/// It is `None` for a line.").is_empty());
+    let medium = "/// Starts the app with a window for each of `openings`.\n///\n/// Without openings, the app opens a window of no folder in their place.";
+    assert!(doc(medium).is_empty());
     let chain = "/// The tree of every path.\n///\n/// It is `None` until it is laid out.\n///\n/// A filter keeps it.";
     assert_eq!(doc(chain), ["3: reject: rust_short_paragraph", "5: reject: rust_short_paragraph"]);
     assert!(
