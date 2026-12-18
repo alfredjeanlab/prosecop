@@ -95,7 +95,60 @@ markdown = true
 pattern = (?i)\bit(?:s|'s)?\b(?:[^.!?;]*?\bit(?:s|'s)?\b){2}
 advice = Split the sentence, or name the noun again where a pronoun could point at more than one thing.
 
-# The rules of docs alone.
+# An "alone" after a preposition or a possessive pronoun, as in "readable by its owner alone", which stands for an
+# "only" before the phrase. A "leave it alone" is allowed, and so is an "alone" that ends a clause about its subject.
+[alone after a preposition]
+verdict = reject
+markdown = true
+pattern = (?i)(?:^|\b(?!(?:leave|leaves|leaving|left|let|lets)\b)[a-z`'_]+\s+)(?:by|of|on|to|for|in|from|at|over|through|with|into|than|under|about|between|across|its|their)\s+(?:(?!(?:that|which|whose|who|whom|where|when|while|whether|and|or|but|so|if|as|is|are|was|were|be|stands|runs)\b)[a-z`'_.\[\]-]+\s+){0,4}?alone\b
+advice = Put "only" before the phrase, as in "readable only by its owner" for "readable by its owner alone".
+
+[possessive alone]
+verdict = reject
+markdown = true
+pattern = (?i)\b(?!(?:it|that|there|here|what|who|he|she|one)'s\b)(?:[a-z`_]+'s|[a-z`_]+s'|ours|theirs|yours|hers)\s+alone\b
+advice = Say whose it is with "only", as in "only the tenant writes it" for "it is the tenant's alone".
+
+[stands alone]
+verdict = reject
+markdown = true
+pattern = (?i)\bstand(?:s|ing)?\s+alone\s*(?:[.;:!?]|$)
+advice = Say what the thing is without the rest, as in "a ticker without a market".
+
+# A passive "said" or "told" for a text that is shown, sent or reported, as in "a diagnostic is said at the call".
+[passive said]
+verdict = reject
+markdown = true
+pattern = (?i)\b(?:is|are|was|were|be|been|being)\s+said\b(?!\s+to\b)
+advice = Name how the text reaches the reader, as in "is shown at the call", "is reported" or "is sent".
+
+[passive told]
+verdict = reject
+markdown = true
+pattern = (?i)\b(?:is|are|was|were|be|been|being)\s+told\b(?!\s+(?:to|apart)\b)|\b(?:tell|tells|told|telling)\s+(?:of|unasked)\b
+advice = Name the message and how it is sent, as in "is sent the change" or "the tree that was last sent".
+
+# A request put as a question, as in "while a code is asked" or "what it asks of the window".
+[asked]
+verdict = reject
+markdown = true
+pattern = (?i)\b(?:is|are|was|were|been)\s+asked\b(?!\s+(?:to|whether|if)\b)|\basked\s+(?:for|again)\b|\b(?:ask|asks|asked|asking)\s+of\b|\baskers?\b
+advice = Name the request and who makes it, as in "is requested", "requests from the window" or "the caller".
+
+# A "laid" or "lays" that places a value, as in "a list is laid as a header". A "laid out" is allowed.
+[laid]
+verdict = reject
+markdown = true
+pattern = (?i)\b(?:is|are|was|were|be|been|being)\s+laid\s+(?:at|as|over|on|in|into|alike|anew)\b|\blays\s+(?:(?!out\b)[a-z`'_]+\s+){0,3}?(?:as|at|on|over|into|alike|anew)\b
+advice = Name the operation, as in "is stored as a header", "is allocated on the heap" or "is overlaid on".
+
+[owed]
+verdict = reject
+markdown = true
+pattern = (?i)\b(?:is|are|was|were|be|been|being|still|while)\s+owed\b(?!\s+(?:to|by)\b)
+advice = Say what is pending, as in "whether a search is pending" for "whether a find is owed".
+
+# The rules that apply only to docs.
 
 [banned word]
 verdict = reject
