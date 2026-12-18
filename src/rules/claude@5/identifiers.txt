@@ -17,6 +17,7 @@ holds        # The verb may mean to contain, to own, to keep or to lock. The ide
 holding      # The verb may mean to contain, to own, to keep or to lock. The identifier should name the contents, the owner or the lock.
 holder       # The verb may mean to contain, to own, to keep or to lock. The identifier should name the contents, the owner or the lock.
 holders      # The verb may mean to contain, to own, to keep or to lock. The identifier should name the contents, the owner or the lock.
+=ask         # The word may refer to a request, a query or a question put to a person. The identifier should name the request, the query or its subject.
 asked        # The word may refer to a request, a query or a question put to a person. The identifier should name the request, the query or its subject.
 asker        # The word may refer to a request, a query or a question put to a person. The identifier should name the request, the query or its subject.
 askers       # The word may refer to a request, a query or a question put to a person. The identifier should name the request, the query or its subject.
