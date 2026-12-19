@@ -9,6 +9,11 @@ use crate::py_space;
 /// The fewest words of a summary that the check reads, because a shorter summary has no room to pile up clauses.
 const SHORTEST: usize = 9;
 
+/// The most words of a tacked clause that the advice quotes for deletion.
+///
+/// A longer clause may carry a detail worth keeping, so the advice for one does not quote the clause.
+const SHORT_CLAUSE: usize = 8;
+
 /// The words that start a tacked clause after a comma, as in "The rows, which a view reads".
 ///
 /// A word that ends in "ed" also starts one, as in "The rows, sorted by name".
@@ -25,7 +30,9 @@ const PLAIN: &str = concat!(
     "when so then",
 );
 
-/// Describes the first clause that `summary` tacks on after a comma, or gives `None` where it tacks on none.
+/// Describes the first clause that `summary` tacks on after a comma and the fix, or gives `None` where none is tacked.
+///
+/// The advice quotes each clause for deletion where every clause has at most [`SHORT_CLAUSE`] words.
 ///
 /// - A clause is tacked on where its first word is one of [`MARKERS`] or ends in "ed".
 /// - Two clauses after commas are tacked on where neither starts with a word of [`PLAIN`].
@@ -43,17 +50,31 @@ pub fn tacked(summary: &str) -> Option<String> {
             match list_end(&parts, k) {
                 Some(end) => k = end + 1,
                 None => {
-                    clauses.push(first_word(parts[k]));
+                    let part = parts[k].trim_end_matches(['.', '!', '?']);
+                    clauses.push((first_word(part), part.to_string()));
                     k += 1;
                 }
             }
         }
     }
-    if let Some(word) = clauses.iter().find(|word| marker(word)) {
-        return Some(format!("the first paragraph tacks a clause onto a sentence with \", {word}\""));
-    }
-    let count = clauses.iter().filter(|word| !among(PLAIN, word)).count();
-    (count >= 2).then(|| format!("the first paragraph tacks {count} clauses onto its sentences after commas"))
+    let (problem, parts) = match clauses.iter().find(|(word, _)| marker(word)) {
+        Some((word, part)) => (format!("tacks a clause onto a sentence with \", {word}\""), vec![part]),
+        None => {
+            let parts: Vec<&String> = clauses.iter().filter(|(word, _)| !among(PLAIN, word)).map(|(_, p)| p).collect();
+            if parts.len() < 2 {
+                return None;
+            }
+            (format!("tacks {} clauses onto its sentences after commas", parts.len()), parts)
+        }
+    };
+    let short = parts.iter().all(|part| part.split(py_space).filter(|w| !w.is_empty()).count() <= SHORT_CLAUSE);
+    let fix = if short {
+        let quoted: Vec<String> = parts.iter().map(|part| format!("\", {part}\"")).collect();
+        format!("so shorten it by deleting {}", quoted.join(" and "))
+    } else {
+        "so drop the clause rather than move it to another sentence or paragraph".to_string()
+    };
+    Some(format!("the first paragraph {problem}, {fix}"))
 }
 
 /// Searches `parts` for a list whose second item is `parts[start]`, as in "a, b, c or d", and gives its last index.

@@ -227,6 +227,15 @@ fn rust_rejects_a_summary_that_tacks_on_clauses_after_commas() {
 }
 
 #[test]
+fn rust_quotes_a_short_tacked_clause_for_deletion() {
+    let short =
+        crate::clauses::tacked("Anchors the cursor's place through the cell before it, where the line has one.");
+    assert!(short.unwrap().ends_with("so shorten it by deleting \", where the line has one\""));
+    let long = "Every version that a job reads, loaded once from the store at startup since versions never change.";
+    assert!(crate::clauses::tacked(long).unwrap().ends_with("rather than move it to another sentence or paragraph"));
+}
+
+#[test]
 fn rust_rejects_a_short_sentence_in_a_paragraph_of_its_own() {
     let doc = |text: &str| shape("rust", "x.rs", &format!("{text}\nconst C: u8 = 0;\n"));
     let split = "/// Returns the flurbular fitbaz.\n///\n/// Fails if not fangdang.";

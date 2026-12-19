@@ -345,7 +345,6 @@ impl Check {
             found.push((first, rules.1.name(), message, true));
         }
         if let Some(message) = clauses.then(|| clauses::tacked(Paragraph::new(&lines, true).text())).flatten() {
-            let message = format!("{message}, so drop the clause rather than move it to another sentence or paragraph");
             found.push((first, rules.2.name(), message, true));
         }
     }
