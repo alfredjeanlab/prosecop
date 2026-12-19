@@ -230,7 +230,7 @@ fn rust_rejects_a_summary_that_tacks_on_clauses_after_commas() {
 fn rust_quotes_a_short_tacked_clause_for_deletion() {
     let short =
         crate::clauses::tacked("Anchors the cursor's place through the cell before it, where the line has one.");
-    assert!(short.unwrap().ends_with("so shorten it by deleting \", where the line has one\""));
+    assert!(short.unwrap().ends_with("so shorten it by rewording, or by deleting \", where the line has one\""));
     let long = "Every version that a job reads, loaded once from the store at startup since versions never change.";
     assert!(crate::clauses::tacked(long).unwrap().ends_with("rather than move it to another sentence or paragraph"));
 }

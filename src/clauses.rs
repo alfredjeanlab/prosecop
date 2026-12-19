@@ -70,7 +70,7 @@ pub fn tacked(summary: &str) -> Option<String> {
     let short = parts.iter().all(|part| part.split(py_space).filter(|w| !w.is_empty()).count() <= SHORT_CLAUSE);
     let fix = if short {
         let quoted: Vec<String> = parts.iter().map(|part| format!("\", {part}\"")).collect();
-        format!("so shorten it by deleting {}", quoted.join(" and "))
+        format!("so shorten it by rewording, or by deleting {}", quoted.join(" and "))
     } else {
         "so drop the clause rather than move it to another sentence or paragraph".to_string()
     };

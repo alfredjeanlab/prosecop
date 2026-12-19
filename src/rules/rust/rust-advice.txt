@@ -1,6 +1,6 @@
 Keep a doc the same length or make it shorter.
 
-To fix a summary with tacked-on clauses, shorten it by deleting the detail.
+To fix a summary with tacked-on clauses, shorten it by rewording, or by deleting the detail.
 Do not move it to a later sentence or paragraph.
 
 In a name, "of" marks a possessor.
