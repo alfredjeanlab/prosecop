@@ -455,6 +455,23 @@ fn a_name_whose_of_marks_a_type_an_operand_or_no_possessor_passes() {
 }
 
 #[test]
+fn the_name_of_a_language_builtin_passes_only_in_full() {
+    let text = "pub fn size_of(ty: &Type) -> usize { 0 }\n\
+                pub fn sizeof(ty: &Type) -> usize { 0 }\n\
+                pub fn align_of_val(value: &Value) -> usize { 0 }\n\
+                pub fn type_of(expr: &Expr) -> Type { Type }\n\
+                pub fn index_of(items: &[Item], id: &str) -> usize { 0 }\n\
+                pub enum Builtin { SizeOf, AlignOf, OffsetOf, TypeOf, InstanceOf }\n\
+                const SIZE_OF: usize = 1;\n\
+                pub struct Heap { size_of: usize }\n";
+    assert!(possessive(text).is_empty());
+    assert_eq!(
+        possessive("pub fn size_of_heap() -> usize { 0 }\n"),
+        ["1: `size_of_heap` puts its possessor after \"of\" and could be `heap_size`"]
+    );
+}
+
+#[test]
 fn a_foreign_name_a_trait_impl_a_test_and_a_macro_are_not_checked() {
     let text = "#[repr(C)] pub struct Image { pub size_of_heap: u32 }\n\
                 extern \"C\" { fn map_of(); }\n\

@@ -10,6 +10,7 @@
 //!
 //! - It may be part of a term, such as `end_of_file`, `day_of_year`, `power_of_two` or `slice_of_cells`.
 //! - It may end a compound preposition, such as `out_of` or `as_of`.
+//! - It may be in the name of a language builtin, such as `size_of`, `type_of` or `index_of`.
 //! - It may mirror a foreign name, such as a field of a `#[repr(C)]` struct or a name that breaks Rust's case.
 //!
 //! The names inside a macro are not checked, because a macro takes tokens of any type. The names of a trait impl
@@ -83,6 +84,34 @@ const PREPOSITIONS: &[&str] = &[
     "either",
     "neither",
     "most",
+];
+
+/// The builtins of common languages whose names are exempt.
+///
+/// A longer name is not exempt, so `size_of_heap` still marks a possessor. A builtin that is one word, such as
+/// `sizeof` or `typeof`, does not have "of" as a word and needs no entry.
+const BUILTINS: &[&str] = &[
+    // Rust has `size_of`, `align_of_val` and `offset_of!`, and Zig has `@sizeOf`, `@alignOf`, `@offsetOf` and `@TypeOf`.
+    "size_of",
+    "size_of_val",
+    "align_of",
+    "align_of_val",
+    "min_align_of_val",
+    "offset_of",
+    "type_of",
+    "type_name_of_val",
+    // C++ has `std::alignment_of`, and Swift has `MemoryLayout.size(ofValue:)` and `MemoryLayout.stride(ofValue:)`.
+    "alignment_of",
+    "stride_of",
+    "size_of_value",
+    "alignment_of_value",
+    "stride_of_value",
+    // Ruby has `ObjectSpace.memsize_of` and `instance_of?`, and Java has `instanceof`.
+    "memsize_of",
+    "memsize_of_all",
+    "instance_of",
+    // Java, C#, Zig and the `operator` module of Python have `indexOf`.
+    "index_of",
 ];
 
 /// The bounds that every type meets or that only limit a lifetime, so that a parameter with no others is any type.
@@ -908,8 +937,11 @@ fn singular(word: &str) -> String {
     word[..word.len() - 1].to_string()
 }
 
-/// Lists the indexes of the words of `words` that are "of" and are not part of a term.
+/// Lists the indexes of the words of `words` that are "of" and are not part of a term or of a name in [`BUILTINS`].
 fn possessive(words: &[String]) -> Vec<usize> {
+    if BUILTINS.contains(&words.join("_").as_str()) {
+        return Vec::new();
+    }
     (0..words.len()).filter(|&k| words[k] == "of" && !in_term(words, k)).collect()
 }
 

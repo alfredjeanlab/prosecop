@@ -53,6 +53,7 @@ rust_fn_doc
 # - The possessor may be a type, as in `size_of::<T>()`.
 # - The possessor may be an operand next to the receiver, as in `a.is_prefix_of(b)`.
 # - The "of" may be part of a term, as in `end_of_file`, `power_of_two` or `out_of_range`.
+# - The name may be a builtin of a common language, as in `size_of`, `align_of_val`, `type_of` or `index_of`.
 # - A final "of" may follow two or more words, as in `close_folder_of`.
 # - Foreign names are exempt. These are names of an `extern` block, of a `#[repr(C)]` struct, or in a broken case.
 rust_possessive_of
