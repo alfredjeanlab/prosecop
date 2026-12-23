@@ -37,6 +37,7 @@ took         # The verb may mean to receive, to accept, to consume or to spend. 
 went         # The verb may mean to proceed, to fail or to pass through. The identifier should name the outcome or the position reached.
 got allow local  # The verb may mean to fetch, to receive, to compute or to become. The identifier should name the value obtained or the operation.
 heard        # The verb may mean to receive, to observe or to be notified. The identifier should name the event or the message that arrived.
+=own         # The word may mean to possess, to be local to a thing or to exclude what is inherited or shared. The identifier should name the value and its scope or source, such as local, direct, private or an owner.
 =owed        # The word may mean a debt, a pending amount or a duty. The identifier should name the amount still due or the party that is due it.
 counted allow local  # The word may mean tallied, reference-counted or considered. The identifier should name the thing counted, such as a tally, a count or a reference count.
 kept         # The verb may mean to retain, to own, to preserve or to not discard. The identifier should name the retained value and why it is retained, such as a memo, a cache or a backup.
