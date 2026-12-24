@@ -77,6 +77,10 @@ pub struct Contexts<'a> {
     /// Whether the current token starts a Python line, and the indentation of that line.
     line_start: bool,
     indent: usize,
+    /// Whether the parameters of a Python `def` have not ended.
+    def_header: bool,
+    /// The depth of brackets at a Python `lambda` whose parameters have not ended.
+    lambda: Option<usize>,
 }
 
 impl<'a> Contexts<'a> {
@@ -92,6 +96,8 @@ impl<'a> Contexts<'a> {
             started: false,
             line_start: false,
             indent: 0,
+            def_header: false,
+            lambda: None,
         }
     }
 
@@ -104,6 +110,10 @@ impl<'a> Contexts<'a> {
         };
         if self.lang == Lang::Python {
             self.python_line(start);
+            let colon = self.text[self.last_end..start].contains(':');
+            if self.lambda.is_some_and(|brackets| self.brackets < brackets || self.brackets == brackets && colon) {
+                self.lambda = None;
+            }
         }
         self.last_end = end;
         match *token {
@@ -140,7 +150,10 @@ impl<'a> Contexts<'a> {
         let python = self.lang == Lang::Python;
         match c {
             b'(' | b'[' => self.brackets += 1,
-            b')' | b']' => self.brackets = self.brackets.saturating_sub(1),
+            b')' | b']' => {
+                self.brackets = self.brackets.saturating_sub(1);
+                self.def_header &= c == b']' || self.brackets > 0;
+            }
             b'{' if python => self.brackets += 1,
             b'}' if python => self.brackets = self.brackets.saturating_sub(1),
             b'{' => {
@@ -204,8 +217,11 @@ impl<'a> Contexts<'a> {
 
     /// Classifies the identifier from `start` to `end` by its context, and notes the block that a keyword opens.
     ///
-    /// It returns `None` for a use of a name that is declared elsewhere, such as after `.` or `::`, or for a key of a
-    /// struct literal.
+    /// It returns `None` for a use of a name that is declared elsewhere:
+    ///
+    /// - A name after `.` or `::`.
+    /// - A key of a struct literal.
+    /// - The name of a keyword argument in Python.
     fn ident(&mut self, start: usize, end: usize) -> Option<Context> {
         let (text, lang) = (self.text, self.lang);
         let name = &text[start..end];
@@ -224,6 +240,10 @@ impl<'a> Contexts<'a> {
                 _ => false,
             };
             return declares.then_some(Context::Field);
+        }
+
+        if lang == Lang::Python && assign && self.in_arguments() {
+            return None;
         }
 
         self.keyword(name, start);
@@ -277,6 +297,12 @@ impl<'a> Contexts<'a> {
         Some(Context::Other)
     }
 
+    /// Whether an assignment at the current token in Python passes a keyword argument and does not declare a parameter.
+    fn in_arguments(&self) -> bool {
+        let parameter = self.def_header && self.brackets == 1 || self.lambda == Some(self.brackets);
+        self.brackets > 0 && !parameter
+    }
+
     /// Notes the block that the keyword `name` at `start` opens, if it is one.
     fn keyword(&mut self, name: &str, start: usize) {
         let block = match (self.lang, name) {
@@ -284,7 +310,12 @@ impl<'a> Contexts<'a> {
                 if self.line_start || word_before(self.text, start) == "async" {
                     let block = if name == "def" { Block::Function } else { Block::Type };
                     self.blocks.push(Open { block, brackets: 0, indent: self.indent });
+                    self.def_header = name == "def";
                 }
+                return;
+            }
+            (Lang::Python, "lambda") => {
+                self.lambda = Some(self.brackets);
                 return;
             }
             (Lang::Python, _) => return,

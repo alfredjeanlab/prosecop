@@ -1343,6 +1343,22 @@ fn code_finds_the_context_of_each_identifier_in_python() {
 }
 
 #[test]
+fn code_skips_the_names_of_keyword_arguments_in_python_but_not_of_parameters() {
+    let found = |text: &str| contexts("a.py", text);
+    assert_eq!(found("q = Quote(1, held=2)\n"), ["held=-"]);
+    assert_eq!(found("class A(Base, held=2):\n    q = Quote(kept=2)\n"), ["held=-", "kept=-"]);
+    assert_eq!(found("def f():\n    g(\n        # A comment.\n        held=2,\n    )\n"), ["held=-"]);
+    // The value of an argument is still a use of a local.
+    assert_eq!(found("def f():\n    g(held=kept)\n"), ["held=-", "kept=Local"]);
+    assert_eq!(found("def f():\n    g(held == 1)\n"), ["held=Local"]);
+    // A default declares its parameter, but a call inside a default does not.
+    assert_eq!(found("def f(a=(1, 2), held=3): return g(kept=2)\n"), ["held=Local", "kept=-"]);
+    assert_eq!(found("def f[T](a=g(held=2), kept=3):\n    pass\n"), ["held=-", "kept=Local"]);
+    assert_eq!(found("def f():\n    g(lambda a, held=1: a, kept=2)\n"), ["held=Local", "kept=-"]);
+    assert_eq!(found("def f():\n    g(lambda a={1: 2}, held=1: h(told=1))\n"), ["held=Local", "told=-"]);
+}
+
+#[test]
 fn code_finds_the_context_of_each_identifier_in_a_script() {
     let text = "class Held extends Base {\n  kept = 1;\n  private given: number;\n  #told;\n\
                   told(given: string) { this.held = given; return this.kept; }\n}\n\
