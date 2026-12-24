@@ -1,17 +1,19 @@
 //! The check that an identifier or a file name does not have a forbidden word of a [`Ruleset`].
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::Path;
 
 use crate::context::{Context, Contexts};
 use crate::lex::{self, Lang, Token};
 use crate::rules::{Kind, Ruleset};
-use crate::walk::{Allow, Options};
+use crate::walk::{Allow, Globs, Options};
 use crate::{Lines, Output};
 
 /// The places where a forbidden word is allowed, and the reason why it is forbidden elsewhere.
 #[derive(Default)]
 struct Scope {
     paths: Vec<String>,
+    globs: Vec<Globs>,
     compounds: Vec<Vec<String>>,
     /// The entries of `--allow` that have a context or a glob.
     entries: Vec<Allow>,
@@ -36,6 +38,7 @@ impl Scope {
             || !self.only.is_empty() && !context.is_some_and(|c| self.only.contains(&c))
             || context.is_some_and(|c| self.contexts.contains(&c))
             || self.paths.iter().any(|p| path.starts_with(p.as_str()))
+            || self.globs.iter().any(|g| g.matches(path))
             || self.compounds.iter().any(within)
             || self.entries.iter().any(|entry| within(&entry.compound) && entry.applies(path, context))
     }
@@ -65,6 +68,10 @@ impl Forbidden {
             for token in tokens {
                 match token {
                     "except" | "allow" | "only" => target = token,
+                    glob if target == "except" && glob.contains('*') => {
+                        let glob = Globs::new(Path::new("."), &[glob]);
+                        scope.globs.push(glob.map_err(|e| format!("{file}:{}: {e}", n + 1))?)
+                    }
                     path if target == "except" => scope.paths.push(path.to_string()),
                     compound if target == "allow" && compound.contains('_') => {
                         scope.compounds.push(compound.to_lowercase().split('_').map(String::from).collect())

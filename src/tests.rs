@@ -142,6 +142,30 @@ fn code_allows_a_word_under_its_paths_and_in_its_compounds() {
 }
 
 #[test]
+fn code_allows_a_word_in_the_files_that_a_glob_of_its_entry_matches() {
+    let text = "let kept = 1;\n";
+    let tree = Tree::new(&["a/x.tsx", "a/x.ts", "b/c/x.ts", "tsx/x.js"].map(|p| (p, text)));
+    let rules = tree.0.join("rules/house");
+    std::fs::create_dir_all(&rules).unwrap();
+    std::fs::write(rules.join("identifiers.txt"), "kept except *.tsx b/**/*.ts  # a vague participle\n").unwrap();
+    let out = tree.run(&[rules.to_str().unwrap(), "a", "b", "tsx"]);
+    assert_eq!(out.stdout, "a/x.ts:1: kept in kept\ntsx/x.js:1: kept in kept\n");
+    std::fs::write(rules.join("identifiers.txt"), "kept except *.{tsx  # a vague participle\n").unwrap();
+    let error = tree.try_run(&[rules.to_str().unwrap(), "a"]).err().unwrap();
+    assert!(error.contains("identifiers.txt:1: "), "{error}");
+}
+
+#[test]
+fn the_built_in_ruleset_allows_aside_only_in_files_of_markup() {
+    let text = "const x = <aside></aside>;\n";
+    let files = ["a/x.jsx", "a/x.tsx", "a/x.js", "a/x.ts"].map(|p| (p, text));
+    let out = Tree::new(&files).run(&["claude@5/identifiers"]).stdout;
+    let mut paths: Vec<&str> = out.lines().map(|l| l.split(':').next().unwrap()).collect();
+    paths.dedup();
+    assert_eq!(paths, ["a/x.js", "a/x.ts"]);
+}
+
+#[test]
 fn code_finds_an_exact_word_only_as_a_whole_name() {
     let rust = "fn least() {}\nfn least_squares() {}\nconst LEAST: u8 = 1;\nfn atLeast() {}\n";
     assert_eq!(code("desk/x.rs", rust), ["desk/x.rs:1: least in least", "desk/x.rs:3: least in LEAST"]);

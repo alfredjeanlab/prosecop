@@ -59,7 +59,8 @@ pub struct Ruleset {
     pub name: String,
     /// One forbidden word per line, then any of these, then `# reason`.
     ///
-    /// - `except PATH ...` allows the word under each path.
+    /// - `except PATH|GLOB ...` allows the word under the paths and in the files that the globs match.
+    ///   A glob has a `*`, as in `*.tsx`.
     /// - `allow COMPOUND|CONTEXT ...` allows the word in each compound or context.
     /// - `only CONTEXT ...` allows the word outside those contexts, file names included.
     ///
