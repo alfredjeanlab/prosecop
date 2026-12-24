@@ -21,6 +21,7 @@ mod context;
 mod docs;
 mod error_words;
 mod lex;
+mod license;
 mod patterns;
 mod possessor;
 mod python;
@@ -149,6 +150,7 @@ enum Report {
 /// Checks the files that `options` pick for each ruleset and kind of `checks`.
 ///
 /// - Each file is walked and read once for every check, and the reports follow the order of `checks`.
+/// - A license file is skipped by every check, even where `options` name its path.
 /// - The words of `--forbid` in `options` join only the first check of identifiers, so that each is reported once.
 pub fn check(
     checks: &[(&rules::Ruleset, Kind, Option<Vec<String>>)],
@@ -188,9 +190,14 @@ pub fn check(
             Checker::Shape(c) => lang.is_some_and(|l| c.reads(l)),
         };
         let picked: Vec<Option<&Checker>> = checkers.iter().map(|(c, s)| (picks(s) && reads(c)).then_some(c)).collect();
-        let opened = picked.iter().flatten().any(|c| !matches!(c, Checker::Identifiers(_)) || code::Check::opens(name));
+        let licensed = license::is_name(name);
+        let opens = |c: &&Checker| licensed || !matches!(c, Checker::Identifiers(_)) || code::Check::opens(name);
+        let opened = picked.iter().flatten().any(opens);
         let text = opened.then(|| walk::read(&root.path, path, buffer)).flatten();
         let text = text.as_deref();
+        if licensed && text.is_some_and(license::is_text) {
+            return picked.iter().map(|_| None).collect();
+        }
         let reports: Vec<Option<Report>> = picked
             .into_iter()
             .map(|checker| {

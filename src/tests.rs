@@ -903,6 +903,54 @@ fn docs_reads_plain_text_as_prose() {
     assert_eq!(docs("x.txt", "word  # It shows what is typed.\n"), ["1: reject: vague what"]);
 }
 
+/// The disclaimer of the MIT license after a sentence that `claude@5/docs.txt` rejects.
+const LICENSE: &str = "It shows what is typed.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND.\n";
+
+#[test]
+fn a_license_file_is_skipped_by_its_name_and_text() {
+    for path in
+        ["LICENSE.md", "license.txt", "LICENSE-2.0.txt", "sub/LICENSE-MIT.md", "MIT-LICENSE.txt", "THEIR_MIT.md"]
+    {
+        assert!(docs(path, LICENSE).is_empty(), "{path}");
+        assert_eq!(docs(path, "It shows what is typed.\n"), ["1: reject: vague what"], "{path}");
+    }
+    assert_eq!(docs("notes.md", LICENSE), ["1: reject: vague what"]);
+    let code = format!("/// It shows what is typed.\nfn f() {{}}\n/* {LICENSE} */\n");
+    for path in ["license.rs", "mit.rs"] {
+        assert_eq!(docs(path, &code), ["1: reject: vague what"], "{path}");
+    }
+}
+
+#[test]
+fn a_license_file_much_longer_than_its_license_is_checked() {
+    let long = format!("{LICENSE}\n{}", "word ".repeat(1000));
+    assert!(docs("LICENSE.md", &long).contains(&"1: reject: vague what".to_string()));
+}
+
+#[test]
+fn the_text_of_each_common_license_is_recognized() {
+    assert!(crate::license::is_text(include_str!("../LICENSE-MIT")));
+    assert!(crate::license::is_text(include_str!("../LICENSE-APACHE")));
+    for text in [
+        "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS\n\"AS IS\" AND ANY EXPRESS",
+        "This software is provided 'as-is', without any express or implied warranty.",
+        "Covered Software is provided under this License on an \"as is\" basis",
+        "PROVIDE THE PROGRAM \"AS IS\" WITHOUT WARRANTY",
+        "THE DATA FILES AND SOFTWARE ARE PROVIDED \"AS IS\", WITHOUT WARRANTY",
+        "Affirmer offers the Work as-is and makes no representations",
+    ] {
+        assert!(crate::license::is_text(text), "{text}");
+    }
+}
+
+#[test]
+fn code_skips_a_license_file_in_a_directory_with_a_forbidden_word() {
+    for path in ["kept/LICENSE", "kept/LICENSE.rst", "kept/LICENSE.MIT"] {
+        assert!(code(path, LICENSE).is_empty(), "{path}");
+        assert_eq!(code(path, "").len(), 1, "{path}");
+    }
+}
+
 #[test]
 fn docs_checks_the_comments_of_makefiles() {
     let make = "# It shows what is typed.\nX := what  # It shows what is typed.\n\nall:\n\techo what # what is\n\t# It shows what is typed.\n";
