@@ -35,11 +35,8 @@ Run in your codebase:
         
     # Forbid or allow identifiers
     prosecop claude@5 --forbid get,util
-    prosecop claude@5 --allow held_kib
-
-    # Forbid or allow identifiers
-    prosecop claude@5 --forbid get,util
-    prosecop claude@5 --allow held_kib
+    prosecop claude@5 --allow say_hello
+    prosecop claude@5 --allow given:specs/
 
     # Include or exclude files
     prosecop claude@5 --ext .rs,.py
