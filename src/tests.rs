@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::Output;
 use crate::rules::{self, Kind, Ruleset};
-use crate::walk::{Options, Root};
+use crate::walk::{Globs, Options, Root};
 
 const WORDS: &str = "kept  # a vague participle\nheld except lib/vendored/  # a vague participle\n\
                      made allow made_up  # a vague participle\n=least  # a vague bound\n";
@@ -171,6 +171,47 @@ fn code_checks_the_named_directories_outside_excludes_and_prints_the_identifiers
     let out = tree.code(&["a", "--exclude", "a/vendor"]);
     assert_eq!(out.stdout, "a/kept.rs:1: kept in kept.rs\n");
     assert!(out.failed && out.stderr.contains("of test@1") && out.stderr.ends_with("Rename it.\n"));
+}
+
+#[test]
+fn code_allows_a_word_only_in_the_files_that_its_glob_matches() {
+    let text = "fn f(kept: u8, held_kib: u8, held_mib: u8) {}\n";
+    let paths = ["a/b/x.rs", "a/y.rs", "ab/x.rs", "c.rs"];
+    let tree = Tree::new(&paths.map(|p| (p, text)));
+    let rejected_paths = |args: &[&str]| -> Vec<String> {
+        let out = tree.code(args).stdout;
+        out.lines().filter_map(|l| l.strip_suffix(":1: kept in kept")).map(String::from).collect()
+    };
+    assert_eq!(rejected_paths(&["--allow", "kept:a"]), ["ab/x.rs", "c.rs"]);
+    assert_eq!(rejected_paths(&["--allow", "kept:./a/"]), ["ab/x.rs", "c.rs"]);
+    assert_eq!(rejected_paths(&["--allow=Kept:a/y.rs,kept:c.rs"]), ["a/b/x.rs", "ab/x.rs"]);
+    assert_eq!(rejected_paths(&["--allow", "kept:x.rs"]), ["a/y.rs", "c.rs"]);
+    assert_eq!(rejected_paths(&["--allow", "kept:a/*.rs"]), ["a/b/x.rs", "ab/x.rs", "c.rs"]);
+    assert!(rejected_paths(&["--allow", "kept:*"]).is_empty());
+    // A file that is named on the command line is matched by the same path as a file of the walk.
+    assert_eq!(rejected_paths(&["a/y.rs", "c.rs", "--allow", "kept:a"]), ["c.rs"]);
+
+    let out = tree.code(&["a/y.rs", "c.rs", "--allow", "kept,held_kib:a"]).stdout;
+    let expected = ["a/y.rs:1: held in held_mib", "c.rs:1: held in held_kib", "c.rs:1: held in held_mib"];
+    assert_eq!(out.lines().collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn a_glob_matches_an_absolute_path_only_under_the_current_directory() {
+    let globs = Globs::new(std::path::Path::new("."), &["a"]).unwrap();
+    let current = std::env::current_dir().unwrap();
+    assert!(globs.matches(current.join("a/x.rs").to_str().unwrap()));
+    assert!(!globs.matches(current.join("b/x.rs").to_str().unwrap()));
+    assert!(!globs.matches("/b/x.rs"));
+}
+
+#[test]
+fn an_entry_of_allow_needs_a_word_and_a_glob_after_its_colon() {
+    let tree = Tree::new(&[("a/x.rs", "fn f() {}\n")]);
+    for entry in [":a", "kept:", "kept:a,b/c", "x.rs"] {
+        let error = tree.try_run(&["claude@5", "--allow", entry]).err().unwrap();
+        assert!(error.contains("expected WORD or WORD:GLOB"), "{error}");
+    }
 }
 
 #[test]

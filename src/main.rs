@@ -73,10 +73,11 @@ impl<'a> Lines<'a> {
 
 /// The usage of the command line.
 pub const USAGE: &str = "usage: prosecop RULESET[,RULESET...] [--ext .rs,.py,...] [--exclude GLOB,...] \
-[--forbid WORD,...] [--allow WORD|COMPOUND,...] [PATH ...]
+[--forbid WORD,...] [--allow WORD|COMPOUND[:GLOB],...] [PATH ...]
        prosecop -V|--version
 RULESET is a built-in, such as claude@5, rust or python, a directory of rules files, or one file of either, such as \
-claude@5/docs.txt or claude@5/docs. A list such as claude@5,rust,python checks against each ruleset in one walk";
+claude@5/docs.txt or claude@5/docs. A list such as claude@5,rust,python checks against each ruleset in one walk
+GLOB allows the word only in matching files or folders, as in --allow given:specs";
 
 /// Checks the files that `args` pick against the rulesets that the first of `args` names.
 ///

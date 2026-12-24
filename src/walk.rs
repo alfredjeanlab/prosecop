@@ -6,7 +6,7 @@ use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
-use ignore::overrides::OverrideBuilder;
+use ignore::overrides::{Override, OverrideBuilder};
 use ignore::{WalkBuilder, WalkState};
 
 use crate::lex::Lang;
@@ -30,7 +30,55 @@ pub struct Options {
     /// The words of `--forbid` that an identifier may not have.
     pub forbid: Vec<String>,
     /// The words and compounds of `--allow` that an identifier may have.
-    pub allow: Vec<String>,
+    pub allow: Vec<Allow>,
+}
+
+/// A word or compound of `--allow`, such as `given` or `given:specs`.
+#[derive(Clone)]
+pub struct Allow {
+    /// The words of the compound in lowercase, or the one word.
+    pub compound: Vec<String>,
+    /// The files where it is allowed, or `None` for every file.
+    pub files: Option<Globs>,
+}
+
+impl Allow {
+    /// Parses `WORD`, `COMPOUND`, `WORD:GLOB` or `COMPOUND:GLOB`.
+    ///
+    /// A path without a word is an error, because in `given:src/a,src/b` the comma starts a new entry.
+    fn parse(entry: &str) -> Result<Allow, String> {
+        let (word, glob) = entry.split_once(':').map_or((entry, None), |(w, g)| (w.trim(), Some(g.trim())));
+        if word.is_empty() || word.contains(['/', '.', '*']) || glob == Some("") {
+            return Err(format!("--allow {entry}: expected WORD or WORD:GLOB, such as given:specs"));
+        }
+        let files = glob.map(|g| Globs::new(Path::new("."), &[g])).transpose()?;
+        Ok(Allow { compound: word.to_lowercase().split('_').map(String::from).collect(), files })
+    }
+}
+
+/// Globs of files and folders in the syntax of `.gitignore`.
+#[derive(Clone)]
+pub struct Globs(Override);
+
+impl Globs {
+    /// Builds globs that are matched as text after `root`.
+    pub fn new(root: &Path, globs: &[impl AsRef<str>]) -> Result<Globs, String> {
+        let mut overrides = OverrideBuilder::new(root);
+        for glob in globs {
+            overrides.add(&format!("!{}", display(Path::new(glob.as_ref())))).map_err(|e| e.to_string())?;
+        }
+        Ok(Globs(overrides.build().map_err(|e| e.to_string())?))
+    }
+
+    /// Whether a glob matches the file at `path` or a folder that contains it.
+    ///
+    /// An absolute path under the current directory is matched relative to it.
+    pub fn matches(&self, path: &str) -> bool {
+        let path = Path::new(path);
+        let current = path.is_absolute().then(std::env::current_dir).and_then(Result::ok);
+        let path = current.and_then(|dir| path.strip_prefix(dir).ok()).unwrap_or(path);
+        path.ancestors().enumerate().any(|(depth, p)| self.0.matched(p, depth > 0).is_ignore())
+    }
 }
 
 impl Options {
@@ -40,6 +88,7 @@ impl Options {
     /// - A suffix of `--ext` without its dot gets one, unless it is a name of files such as `Dockerfile`.
     pub fn parse(args: &[String]) -> Result<Options, String> {
         let mut options = Options::default();
+        let mut allow = Vec::new();
         let mut args = args.iter();
         while let Some(arg) = args.next() {
             let (flag, value) = arg.split_once('=').map_or((arg.as_str(), None), |(f, v)| (f, Some(v)));
@@ -47,7 +96,7 @@ impl Options {
                 "--ext" => options.suffixes.get_or_insert_default(),
                 "--exclude" => &mut options.excludes,
                 "--forbid" => &mut options.forbid,
-                "--allow" => &mut options.allow,
+                "--allow" => &mut allow,
                 _ if arg.starts_with("--") => return Err(format!("unknown option {arg}\n{}", crate::USAGE)),
                 _ => {
                     options.paths.push(arg.clone());
@@ -57,6 +106,7 @@ impl Options {
             let value = value.or_else(|| args.next().map(String::as_str)).ok_or(format!("{flag} needs a value"))?;
             list.extend(value.split(',').map(str::trim).filter(|v| !v.is_empty()).map(String::from));
         }
+        options.allow = allow.iter().map(|entry| Allow::parse(entry)).collect::<Result<_, _>>()?;
         for suffix in options.suffixes.iter_mut().flatten() {
             if Lang::from_name(suffix).is_none() {
                 *suffix = format!(".{}", suffix.trim_start_matches('.'));
@@ -134,15 +184,11 @@ impl Root {
         } else {
             // The globs are matched as text after the root, which is `.` for the current directory.
             let top = if self.path.as_os_str().is_empty() { Path::new(".") } else { &self.path };
-            let mut overrides = OverrideBuilder::new(top);
-            for exclude in excludes {
-                overrides.add(&format!("!{}", display(Path::new(exclude)))).map_err(|e| e.to_string())?;
-            }
+            let Globs(overrides) = Globs::new(top, excludes)?;
             let mut builder = WalkBuilder::new(&roots[0]);
             for root in &roots[1..] {
                 builder.add(root);
             }
-            let overrides = overrides.build().map_err(|e| e.to_string())?;
             builder.hidden(false).threads(THREADS).overrides(overrides).filter_entry(|e| e.file_name() != ".git");
             let all = Mutex::new(Vec::new());
             builder.build_parallel().run(|| {
