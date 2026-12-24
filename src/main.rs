@@ -73,13 +73,32 @@ impl<'a> Lines<'a> {
 }
 
 /// The usage of the command line.
-pub const USAGE: &str = "usage: prosecop RULESET[,RULESET...] [--ext .rs,.py,...] [--exclude GLOB,...] \
-[--forbid WORD,...] [--allow WORD|COMPOUND[@CONTEXT][:GLOB],...] [PATH ...]
-       prosecop -V|--version
-RULESET is a built-in, such as claude@5, rust or python, a directory of rules files, or one file of either, such as \
-claude@5/docs.txt or claude@5/docs. A list such as claude@5,rust,python checks against each ruleset in one walk
-CONTEXT allows the word only as a local, function, type or field, as in --allow given@local,given@field
-GLOB allows the word only in matching files or folders, as in --allow given:specs";
+pub const USAGE: &str = "\
+usage: prosecop RULESET[,RULESET...] [OPTIONS] [PATH...]
+
+Rulesets:
+  claude@5               check docs, identifiers and strings
+  claude@5/docs          check only docs (or /identifiers, /strings)
+  rust, python           check doc comments or docstrings
+  ./rules                load your own rules from a directory
+
+Options:
+  --ext EXT,...          check only these file types
+  --exclude GLOB,...     skip matching files and folders
+  --forbid WORD,...      reject more words in identifiers
+  --allow ENTRY,...      accept a word or compound in identifiers
+  -V, --version          print the version
+
+Entries for --allow:
+  given                  everywhere
+  given@local            only in locals (or @field, @function, @type)
+  given:src/             only in matching files and folders
+  given@local:src/       only in locals in those files
+
+Examples:
+  prosecop claude@5,rust src/
+  prosecop claude@5 --ext .rs,.py --exclude 'tests/*'
+  prosecop claude@5 --allow given@local,given@field";
 
 /// Checks the files that `args` pick against the rulesets that the first of `args` names.
 ///
