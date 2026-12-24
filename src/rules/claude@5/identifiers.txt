@@ -63,7 +63,7 @@ wanting      # The word may mean an expected value, a request, a dependency, a s
 =follows allow local  # The verb may mean to come after, to track, to obey, to subscribe or to resolve a link. The identifier should name which of these it is, such as next, watch, comply, subscribe or resolve.
 =piece       # The word may mean a chunk, a part, a stage, a share or a term. The identifier should name what the part is, such as a chunk, a row, a stage or a term.
 =pieces      # The word may mean chunks, parts, stages, shares or terms. The identifier should name what the parts are, such as chunks, rows, stages or terms.
-bring        # The verb may mean to fetch, to load, to import, to move or to cause. The identifier should name which of these it is, such as fetch, load, import or move.
+bring allow bring_to_front  # The verb may mean to fetch, to load, to import, to move or to cause. The identifier should name which of these it is, such as fetch, load, import or move.
 =painted     # The verb may mean drawn, rendered, filled, styled or marked. The identifier should name which of these it is, such as rendered, filled, styled or dirty.
 =pointed     # The verb may mean referenced, targeted, configured or declared. The identifier should name which of these it is, such as target, configured, declared or detected.
 =looked      # The verb may mean to search, to read, to query or to inspect. The identifier should name the result or the state, such as found, cached, visited or checked.

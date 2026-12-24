@@ -206,6 +206,13 @@ fn a_glob_matches_an_absolute_path_only_under_the_current_directory() {
 }
 
 #[test]
+fn the_built_in_ruleset_allows_bring_only_in_bring_to_front() {
+    let text = "fn bring_to_front() {}\nfn bringToFront() {}\nfn bring_rows() {}\n";
+    let out = Tree::new(&[("a/x.rs", text)]).run(&["claude@5/identifiers"]);
+    assert_eq!(out.stdout, "a/x.rs:3: bring in bring_rows\n");
+}
+
+#[test]
 fn an_entry_of_allow_needs_a_word_and_a_glob_after_its_colon() {
     let tree = Tree::new(&[("a/x.rs", "fn f() {}\n")]);
     for entry in [":a", "kept:", "kept:a,b/c", "x.rs"] {
