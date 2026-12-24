@@ -1,6 +1,6 @@
 [package]
 name = "prosecop"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "Checks identifiers and doc comments against a repository's house style"
 license = "MIT OR Apache-2.0"
