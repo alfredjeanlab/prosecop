@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use ignore::overrides::{Override, OverrideBuilder};
 use ignore::{WalkBuilder, WalkState};
 
+use crate::context::Context;
 use crate::lex::Lang;
 
 /// The most threads that walk and check files before they add more system time than they save wall time.
@@ -33,26 +34,37 @@ pub struct Options {
     pub allow: Vec<Allow>,
 }
 
-/// A word or compound of `--allow`, such as `given` or `given:specs`.
+/// A word or compound of `--allow`, such as `given`, `given@local` or `given:specs`.
 #[derive(Clone)]
 pub struct Allow {
     /// The words of the compound in lowercase, or the one word.
     pub compound: Vec<String>,
+    /// The context where it is allowed, or `None` for every context and for file names.
+    pub context: Option<Context>,
     /// The files where it is allowed, or `None` for every file.
     pub files: Option<Globs>,
 }
 
 impl Allow {
-    /// Parses `WORD`, `COMPOUND`, `WORD:GLOB` or `COMPOUND:GLOB`.
+    /// Parses `WORD[@CONTEXT][:GLOB]` or `COMPOUND[@CONTEXT][:GLOB]`.
     ///
     /// A path without a word is an error, because in `given:src/a,src/b` the comma starts a new entry.
     fn parse(entry: &str) -> Result<Allow, String> {
         let (word, glob) = entry.split_once(':').map_or((entry, None), |(w, g)| (w.trim(), Some(g.trim())));
+        let (word, context) = word.split_once('@').map_or((word, None), |(w, c)| (w, Some(c)));
         if word.is_empty() || word.contains(['/', '.', '*']) || glob == Some("") {
-            return Err(format!("--allow {entry}: expected WORD or WORD:GLOB, such as given:specs"));
+            return Err(format!("--allow {entry}: expected WORD[@CONTEXT][:GLOB], such as given@local or given:specs"));
         }
+        let context = context.map(Context::from_word).transpose().map_err(|e| format!("--allow {entry}: {e}"))?;
         let files = glob.map(|g| Globs::new(Path::new("."), &[g])).transpose()?;
-        Ok(Allow { compound: word.to_lowercase().split('_').map(String::from).collect(), files })
+        Ok(Allow { compound: word.to_lowercase().split('_').map(String::from).collect(), context, files })
+    }
+
+    /// Whether the entry allows its compound in `context` of the file at `path`.
+    ///
+    /// A file name has no context, so an entry with a context never allows it.
+    pub fn applies(&self, path: &str, context: Option<Context>) -> bool {
+        (self.context.is_none() || self.context == context) && self.files.as_ref().is_none_or(|f| f.matches(path))
     }
 }
 

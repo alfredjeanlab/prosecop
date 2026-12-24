@@ -197,6 +197,38 @@ fn code_allows_a_word_only_in_the_files_that_its_glob_matches() {
 }
 
 #[test]
+fn code_allows_a_word_only_in_the_context_after_its_at_sign() {
+    let text = "struct Kept { kept: u8 }\nfn kept(kept_kib: u8) {\n    let kept = 1;\n}\n";
+    let tree = Tree::new(&[("a/kept.rs", text), ("b/x.rs", text)]);
+    let rejected = |entries: &str, path: &str| -> Vec<String> {
+        let out = tree.code(&[path, "--allow", entries]).stdout;
+        out.lines().map(|l| l.strip_prefix(path).unwrap().to_string()).collect()
+    };
+    let (kind, field, function) = (":1: kept in Kept", ":1: kept in kept", ":2: kept in kept");
+    let (parameter, local) = (":2: kept in kept_kib", ":3: kept in kept");
+    assert_eq!(rejected("kept@local", "b/x.rs"), [kind, field, function]);
+    assert_eq!(rejected("kept@local,kept@field", "b/x.rs"), [kind, function]);
+    assert_eq!(rejected("kept@type,kept@function", "b/x.rs"), [field, parameter, local]);
+    assert_eq!(rejected("kept_kib@local", "b/x.rs"), [kind, field, function, local]);
+    assert_eq!(rejected("kept_kib@field", "b/x.rs"), [kind, field, function, parameter, local]);
+    // The context and the glob must both match.
+    assert_eq!(rejected("kept@local:b", "b/x.rs"), [kind, field, function]);
+    assert_eq!(rejected("kept@local:a", "b/x.rs"), [kind, field, function, parameter, local]);
+    // A file name has no context.
+    let all = "kept@local,kept@field,kept@type,kept@function";
+    assert_eq!(rejected(all, "a/kept.rs"), [":1: kept in kept.rs"]);
+}
+
+#[test]
+fn an_entry_of_allow_needs_a_known_context_after_its_at_sign() {
+    let tree = Tree::new(&[("a/x.rs", "fn f() {}\n")]);
+    for entry in ["kept@locla", "kept@", "kept@:a"] {
+        let error = tree.try_run(&["claude@5", "--allow", entry]).err().unwrap();
+        assert!(error.contains("is not a context, which is one of local, function, type, field"), "{error}");
+    }
+}
+
+#[test]
 fn a_glob_matches_an_absolute_path_only_under_the_current_directory() {
     let globs = Globs::new(std::path::Path::new("."), &["a"]).unwrap();
     let current = std::env::current_dir().unwrap();
@@ -215,9 +247,9 @@ fn the_built_in_ruleset_allows_bring_only_in_bring_to_front() {
 #[test]
 fn an_entry_of_allow_needs_a_word_and_a_glob_after_its_colon() {
     let tree = Tree::new(&[("a/x.rs", "fn f() {}\n")]);
-    for entry in [":a", "kept:", "kept:a,b/c", "x.rs"] {
+    for entry in [":a", "@local", "kept:", "kept:a,b/c", "x.rs"] {
         let error = tree.try_run(&["claude@5", "--allow", entry]).err().unwrap();
-        assert!(error.contains("expected WORD or WORD:GLOB"), "{error}");
+        assert!(error.contains("expected WORD[@CONTEXT][:GLOB]"), "{error}");
     }
 }
 

@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use crate::context::{Context, Contexts};
 use crate::lex::{self, Lang, Token};
 use crate::rules::{Kind, Ruleset};
-use crate::walk::{Allow, Globs, Options};
+use crate::walk::{Allow, Options};
 use crate::{Lines, Output};
 
 /// The places where a forbidden word is allowed, and the reason why it is forbidden elsewhere.
@@ -13,8 +13,8 @@ use crate::{Lines, Output};
 struct Scope {
     paths: Vec<String>,
     compounds: Vec<Vec<String>>,
-    /// The words or compounds of `--allow` that are allowed only in the files of their globs.
-    globs: Vec<(Vec<String>, Globs)>,
+    /// The entries of `--allow` that have a context or a glob.
+    entries: Vec<Allow>,
     contexts: Vec<Context>,
     /// The only contexts where the word is forbidden, or empty where it is forbidden in all of them.
     only: Vec<Context>,
@@ -37,7 +37,7 @@ impl Scope {
             || context.is_some_and(|c| self.contexts.contains(&c))
             || self.paths.iter().any(|p| path.starts_with(p.as_str()))
             || self.compounds.iter().any(within)
-            || self.globs.iter().any(|(compound, files)| within(compound) && files.matches(path))
+            || self.entries.iter().any(|entry| within(&entry.compound) && entry.applies(path, context))
     }
 }
 
@@ -52,7 +52,7 @@ impl Forbidden {
     ///
     /// - A word of `--forbid` adds nothing where the list already forbids it.
     /// - A word of `--allow` is no longer forbidden, and a compound of `--allow` is allowed for each word that it has.
-    /// - An entry of `--allow` with a glob is allowed only in the files that the glob matches.
+    /// - An entry of `--allow` with a context or a glob is allowed only where [`Allow::applies`].
     fn parse(text: &str, file: &str, forbid: &[String], allow: &[Allow]) -> Result<Forbidden, String> {
         let mut scopes = HashMap::new();
         for (n, line) in text.lines().enumerate() {
@@ -71,11 +71,7 @@ impl Forbidden {
                     }
                     context if !target.is_empty() => {
                         let contexts = if target == "only" { &mut scope.only } else { &mut scope.contexts };
-                        contexts.push(Context::from_word(context).ok_or_else(|| {
-                            let contexts: Vec<&str> = Context::ALLOWED.iter().map(|(w, _)| *w).collect();
-                            let contexts = contexts.join(", ");
-                            format!("{file}:{}: `{context}` is not a context, which is one of {contexts}", n + 1)
-                        })?)
+                        contexts.push(Context::from_word(context).map_err(|e| format!("{file}:{}: {e}", n + 1))?)
                     }
                     _ => {}
                 }
@@ -87,16 +83,18 @@ impl Forbidden {
             let (word, exact) = word.strip_prefix('=').map_or((word.as_str(), false), |w| (w, true));
             scopes.entry(word.to_lowercase()).or_insert(Scope { exact, reason, ..Scope::default() });
         }
-        for Allow { compound, files } in allow {
-            if let ([word], None) = (compound.as_slice(), files) {
+        for entry in allow {
+            let everywhere = entry.context.is_none() && entry.files.is_none();
+            if let ([word], true) = (entry.compound.as_slice(), everywhere) {
                 scopes.remove(word);
                 continue;
             }
-            for word in compound {
+            for word in &entry.compound {
                 let Some(scope) = scopes.get_mut(word) else { continue };
-                match files {
-                    Some(files) => scope.globs.push((compound.clone(), files.clone())),
-                    None => scope.compounds.push(compound.clone()),
+                if everywhere {
+                    scope.compounds.push(entry.compound.clone());
+                } else {
+                    scope.entries.push(entry.clone());
                 }
             }
         }

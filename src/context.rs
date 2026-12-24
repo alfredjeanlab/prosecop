@@ -22,7 +22,7 @@ pub enum Context {
 }
 
 impl Context {
-    /// The contexts that a word list may allow and the word that allows each.
+    /// The contexts that a word list or `--allow` may name and the word that allows each.
     pub const ALLOWED: [(&str, Context); 4] = [
         ("local", Context::Local),
         ("function", Context::Function),
@@ -30,9 +30,13 @@ impl Context {
         ("field", Context::Field),
     ];
 
-    /// Finds the context that `word` allows in an entry of a word list, such as `field`, or `None` for any other word.
-    pub fn from_word(word: &str) -> Option<Context> {
-        Self::ALLOWED.iter().find(|(w, _)| *w == word).map(|&(_, context)| context)
+    /// Finds the context that `word` allows, such as `field`, or returns an error that lists the words of
+    /// [`Context::ALLOWED`].
+    pub fn from_word(word: &str) -> Result<Context, String> {
+        Self::ALLOWED.iter().find(|(w, _)| *w == word).map(|&(_, context)| context).ok_or_else(|| {
+            let contexts = Self::ALLOWED.map(|(w, _)| w).join(", ");
+            format!("`{word}` is not a context, which is one of {contexts}")
+        })
     }
 }
 
