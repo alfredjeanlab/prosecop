@@ -171,6 +171,7 @@ enum Report {
 ///
 /// - Each file is walked and read once for every check, and the reports follow the order of `checks`.
 /// - A license file is skipped by every check, even where `options` name its path.
+/// - A license header is removed from the text of any other file before the checks.
 /// - The words of `--forbid` in `options` join only the first check of identifiers, so that each is reported once.
 pub fn check(
     checks: &[(&rules::Ruleset, Kind, Option<Vec<String>>)],
@@ -214,10 +215,14 @@ pub fn check(
         let opens = |c: &&Checker| licensed || !matches!(c, Checker::Identifiers(_)) || code::Check::opens(name);
         let opened = picked.iter().flatten().any(opens);
         let text = opened.then(|| walk::read(&root.path, path, buffer)).flatten();
-        let text = text.as_deref();
-        if licensed && text.is_some_and(license::is_text) {
+        if licensed && text.as_deref().is_some_and(license::is_text) {
             return picked.iter().map(|_| None).collect();
         }
+        let text = text.map(|text| match lang {
+            Some(lang) => license::without_header(text, lang),
+            None => text,
+        });
+        let text = text.as_deref();
         let reports: Vec<Option<Report>> = picked
             .into_iter()
             .map(|checker| {

@@ -975,6 +975,93 @@ fn the_text_of_each_common_license_is_recognized() {
     }
 }
 
+/// The paragraphs of the headers of common licenses.
+const HEADERS: &[&str] = &[
+    include_str!("../LICENSE-MIT"),
+    "Copyright 2024 Example Authors\n\nLicensed under the Apache License, Version 2.0 (the \"License\");\nyou may not use \
+     this file except in compliance with the License.\nYou may obtain a copy of the License at\n\n    \
+     http://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, \
+     software\ndistributed under the License is distributed on an \"AS IS\" BASIS,\nWITHOUT WARRANTIES OR CONDITIONS \
+     OF ANY KIND, either express or implied.\nSee the License for the specific language governing permissions \
+     and\nlimitations under the License.\n",
+    "This file is part of Example.\n\nThis program is free software: you can redistribute it and/or modify\nit under \
+     the terms of the GNU General Public License as published by\nthe Free Software Foundation, either version 3 of \
+     the License, or\n(at your option) any later version.\n\nThis program is distributed in the hope that it will be \
+     useful,\nbut WITHOUT ANY WARRANTY; without even the implied warranty of\nMERCHANTABILITY or FITNESS FOR A \
+     PARTICULAR PURPOSE.  See the\nGNU General Public License for more details.\n\nYou should have received a copy of \
+     the GNU General Public License\nalong with this program.  If not, see <https://www.gnu.org/licenses/>.\n",
+    "This Source Code Form is subject to the terms of the Mozilla Public\nLicense, v. 2.0. If a copy of the MPL was \
+     not distributed with this\nfile, You can obtain one at http://mozilla.org/MPL/2.0/.\n",
+    "Copyright (c) 2019-2024, Example, Inc. and its affiliates. All rights reserved.\nUse of this source code is \
+     governed by a BSD-style license that can be\nfound in the LICENSE file.\n",
+    "Copyright 2014 The Rust Project Developers. See the COPYRIGHT\nfile at the top-level directory of this \
+     distribution and at\nhttp://rust-lang.org/COPYRIGHT.\n\nLicensed under the Apache License, Version 2.0 \
+     <LICENSE-APACHE or\nhttp://www.apache.org/licenses/LICENSE-2.0> or the MIT license\n<LICENSE-MIT or \
+     http://opensource.org/licenses/MIT>, at your\noption. This file may not be copied, modified, or \
+     distributed\nexcept according to those terms.\n",
+    "SPDX-FileCopyrightText: 2024 Jane Doe <jane@example.com>\nSPDX-License-Identifier: MIT OR Apache-2.0\n",
+];
+
+/// Writes `doc` at the top of a file of each language, and lists the files by name and text.
+fn headed(doc: &str) -> [(&'static str, String); 3] {
+    let prefixed = |prefix: &str| doc.lines().map(|l| format!("{prefix}{l}\n")).collect::<String>();
+    [
+        ("x.rs", format!("{}\nfn f() {{}}\n", prefixed("//! "))),
+        ("x.py", format!("# A comment.\n\"\"\"{doc}\"\"\"\n\nx = 1\n")),
+        ("x.toml", format!("{}\nx = 1\n", prefixed("# "))),
+    ]
+}
+
+#[test]
+fn a_license_header_is_not_checked_but_the_prose_after_it_is() {
+    for header in HEADERS {
+        for (path, text) in headed(header) {
+            let out = Tree::new(&[(path, &text)]).run(&["claude@5,rust,python"]);
+            assert_eq!(out.stdout, "", "{path}: {header}");
+        }
+        for (path, text) in headed(&format!("{header}\nIt shows what is typed.\n")) {
+            let line = header.lines().count() + 2 + usize::from(path == "x.py");
+            assert_eq!(docs(path, &text), [format!("{line}: reject: vague what")], "{path}: {header}");
+        }
+    }
+}
+
+#[test]
+fn a_paragraph_with_other_prose_is_not_a_license_header() {
+    for (doc, line) in [
+        ("Copyright 2024 Example\nIt shows what is typed.\n", 2),
+        ("Copyright 2024 Example. It shows what is typed.\n", 1),
+        ("Copyright 2024 Example Inc. It shows what is typed.\n", 1),
+        ("Licensed under the MIT license. It shows what is typed.\n", 1),
+        ("This file is part of Example. It shows what is typed.\n", 1),
+        ("It shows what is typed under the MIT license.\n\nCopyright 2024 Example\n", 1),
+        ("Copyright 2024 Example\n\nIt shows what is typed.\n\nAll rights reserved.\n", 3),
+    ] {
+        for (path, text) in headed(doc) {
+            let line = line + usize::from(path == "x.py");
+            assert_eq!(docs(path, &text), [format!("{line}: reject: vague what")], "{path}: {doc}");
+        }
+    }
+}
+
+#[test]
+fn the_paragraph_after_a_license_header_is_the_summary() {
+    let doc = "Copyright 2024 Example\n\nOne is here. Two is here. Three is here.\n";
+    let [(_, rust), (_, python), _] = headed(doc);
+    assert_eq!(shape("rust", "x.rs", &rust), ["3: reject: rust_summary_sentence"]);
+    assert_eq!(shape("python", "x.py", &python), ["4: reject: python_summary_sentence"]);
+}
+
+#[test]
+fn a_license_header_may_follow_a_shebang_or_the_directives_of_a_dockerfile() {
+    let header = HEADERS[2].lines().map(|l| format!("# {l}\n")).collect::<String>();
+    let bad = "\n# It shows what is typed.\n";
+    let line = header.lines().count() + 3;
+    for (path, first) in [("Dockerfile", "# syntax=docker/dockerfile:1\n"), ("Makefile", "#!/usr/bin/make -f\n")] {
+        assert_eq!(docs(path, &format!("{first}{header}{bad}")), [format!("{line}: reject: vague what")], "{path}");
+    }
+}
+
 #[test]
 fn code_skips_a_license_file_in_a_directory_with_a_forbidden_word() {
     for path in ["kept/LICENSE", "kept/LICENSE.rst", "kept/LICENSE.MIT"] {
