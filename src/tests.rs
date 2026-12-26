@@ -984,6 +984,18 @@ fn a_license_file_much_longer_than_its_license_is_checked() {
 }
 
 #[test]
+fn a_font_license_may_be_longer_than_the_mit_license() {
+    let text = |words| {
+        let conditions = "word ".repeat(words);
+        format!(
+            "It shows what is typed.\n\n{conditions}\n\nTHE FONT SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY\n"
+        )
+    };
+    assert!(docs("Inter-LICENSE.txt", &text(900)).is_empty());
+    assert!(docs("Inter-LICENSE.txt", &text(1300)).contains(&"1: reject: vague what".to_string()));
+}
+
+#[test]
 fn the_text_of_each_common_license_is_recognized() {
     assert!(crate::license::is_text(include_str!("../LICENSE-MIT")));
     assert!(crate::license::is_text(include_str!("../LICENSE-APACHE")));

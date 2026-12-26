@@ -25,9 +25,11 @@ pub fn is_name(name: &str) -> bool {
 ///
 /// The limit in bytes leaves room for copyright lines, but a longer file has prose of its own to check.
 pub fn is_text(text: &str) -> bool {
-    let disclaimers: [(usize, &Regex); 4] = [
+    let disclaimers: [(usize, &Regex); 5] = [
         // MIT, BSD, ISC, zlib, Unicode and the Unlicense
         (4 << 10, regex!(r#"(?i)\bsoftware\s+(?:is|are)\s+provided\b[^.]{0,120}?["'`“‘]as[\s-]is\b"#)),
+        // The SIL Open Font License
+        (6 << 10, regex!(r#"(?i)\bfont\s+software\s+is\s+provided\b[^.]{0,120}?["'`“‘]as\s+is\b"#)),
         // Apache and CC0
         (
             16 << 10,
