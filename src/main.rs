@@ -22,6 +22,7 @@ mod docs;
 mod error_words;
 mod lex;
 mod license;
+mod minified;
 mod patterns;
 mod possessor;
 mod python;
@@ -171,6 +172,7 @@ enum Report {
 ///
 /// - Each file is walked and read once for every check, and the reports follow the order of `checks`.
 /// - A license file is skipped by every check, even where `options` name its path.
+/// - A minified file is skipped by every check in the same way.
 /// - A license header is removed from the text of any other file before the checks.
 /// - The words of `--forbid` in `options` join only the first check of identifiers, so that each is reported once.
 pub fn check(
@@ -202,6 +204,9 @@ pub fn check(
     };
     let results = root.walk(&walked, |path, buffer| {
         let name = path.rsplit('/').next().unwrap_or(path);
+        if minified::is_name(name) {
+            return checkers.iter().map(|_| None).collect();
+        }
         let lang = lex::Lang::from_name(name);
         let picks = |s: &Option<Vec<String>>| s.as_ref().is_none_or(|s| s.iter().any(|s| walk::has_suffix(path, s)));
         let reads = |checker: &Checker| match checker {
@@ -216,6 +221,11 @@ pub fn check(
         let opened = picked.iter().flatten().any(opens);
         let text = opened.then(|| walk::read(&root.path, path, buffer)).flatten();
         if licensed && text.as_deref().is_some_and(license::is_text) {
+            return picked.iter().map(|_| None).collect();
+        }
+        if let (Some(text), Some(lang)) = (text.as_deref(), lang)
+            && minified::is_text(text, lang)
+        {
             return picked.iter().map(|_| None).collect();
         }
         let text = text.map(|text| match lang {

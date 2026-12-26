@@ -1107,6 +1107,32 @@ fn code_skips_a_license_file_in_a_directory_with_a_forbidden_word() {
 }
 
 #[test]
+fn a_minified_file_is_skipped_by_its_name() {
+    for path in ["kept.min.js", "kept-min.js", "kept.min.mjs", "kept.min.css", "kept.min.js.map"] {
+        assert!(code(path, "let kept = 1;\n").is_empty(), "{path}");
+    }
+    for path in ["kept.js", "kept.min.rs", "kept_admin.js"] {
+        assert!(!code(path, "let kept = 1;\n").is_empty(), "{path}");
+    }
+}
+
+#[test]
+fn a_minified_file_is_skipped_by_its_text() {
+    let packed = "function f(kept){return kept+1};".repeat(100);
+    assert!(code("bundle.js", &packed).is_empty());
+    assert!(code("bundle.js", &format!("/*!\n * Bundle 1.0\n */\n{packed}\n//# sourceMappingURL=x\n")).is_empty());
+    // The same code on lines of its own is not minified.
+    assert!(!code("bundle.js", &packed.replace(';', ";\n")).is_empty());
+    assert!(!code("bundle.js", "function f(kept){return kept+1};").is_empty());
+}
+
+#[test]
+fn a_script_with_a_long_literal_is_not_minified() {
+    let data = "QUJD".repeat(1000);
+    assert_eq!(code("icon.js", &format!("const kept = 'data:image/png;base64,{data}';\n")).len(), 1);
+}
+
+#[test]
 fn docs_checks_the_comments_of_makefiles() {
     let make = "# It shows what is typed.\nX := what  # It shows what is typed.\n\nall:\n\techo what # what is\n\t# It shows what is typed.\n";
     for path in ["Makefile", "makefile", "GNUmakefile", "sub/rules.mk"] {
