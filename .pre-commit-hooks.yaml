@@ -1,0 +1,10 @@
+# The hooks that https://pre-commit.com can install from this repository.
+
+- id: prosecop-commit
+  name: prosecop commit message
+  description: Checks a commit message with a prosecop ruleset.
+  entry: prosecop
+  # The path of the message is added after the last argument, so `--commit` comes last in any other `args` too.
+  args: [claude@5, --commit]
+  language: rust
+  stages: [commit-msg]
