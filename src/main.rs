@@ -17,6 +17,7 @@ macro_rules! regex {
 
 mod clauses;
 mod code;
+mod commit;
 mod context;
 mod docs;
 mod error_words;
@@ -88,6 +89,9 @@ Options:
   --exclude GLOB,...     skip matching files and folders
   --forbid WORD,...      reject more words in identifiers
   --allow ENTRY,...      accept a word or compound in identifiers
+  --commit FILE          check a commit message, or - for stdin
+  --scope [NAME,...]     require type: or type(scope): in the subject of
+                         --commit, with only the listed scopes if any
   -V, --version          print the version
 
 Entries for --allow:
@@ -99,12 +103,14 @@ Entries for --allow:
 Examples:
   prosecop claude@5,rust src/
   prosecop claude@5 --ext .rs,.py --exclude 'tests/*'
-  prosecop claude@5 --allow given@local,given@field";
+  prosecop claude@5 --allow given@local,given@field
+  prosecop claude@5 --commit .git/COMMIT_EDITMSG --scope api,cli";
 
 /// Checks the files that `args` pick against the rulesets that the first of `args` names.
 ///
 /// Each kind of text that a ruleset has rules for is checked, or only the kind of the rules file that it names.
 /// The words of `--forbid` join the first check of identifiers, and the words of `--allow` join every one.
+/// With `--commit`, only a commit message is checked, and only against the rules for docs.
 pub fn run(root: &walk::Root, args: &[String]) -> Result<Output, String> {
     if let [flag] = args
         && (flag == "-V" || flag == "--version")
@@ -114,6 +120,9 @@ pub fn run(root: &walk::Root, args: &[String]) -> Result<Output, String> {
     }
     let first = args.first().filter(|a| !a.starts_with('-')).ok_or(USAGE)?;
     let rulesets = rules::resolve_list(first)?;
+    if let Some(message) = commit::Options::parse(&args[1..])? {
+        return message.check(&root.path, &rulesets);
+    }
     let options = walk::Options::parse(&args[1..])?;
     let words = !options.forbid.is_empty() || !options.allow.is_empty();
     let mut checks: Vec<(usize, Kind)> = Vec::new();

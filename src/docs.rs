@@ -400,6 +400,11 @@ impl Check {
         check(self.rules, path, text)
     }
 
+    /// Checks the numbered `lines` of prose that `path` names in the report.
+    pub fn prose<'a>(&self, path: &str, lines: impl IntoIterator<Item = (usize, &'a str)>) -> FileReport {
+        FileReport::new(path, check_prose(self.rules, lines))
+    }
+
     /// Joins the reports of every file, and prints on stderr the advice of each rule that they break, then the advice
     /// of the ruleset's `docs-advice.txt`.
     ///

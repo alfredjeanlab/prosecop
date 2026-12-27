@@ -1509,3 +1509,75 @@ fn code_forbids_a_question_word_only_as_the_whole_name_of_a_type() {
         assert_eq!(lines, [format!("{word}/b.py:2: {word} in {name}"), format!("{path}:1: {word} in {name}")]);
     }
 }
+
+/// What `claude@5` reports on stdout for the commit message `text` with `args`.
+fn commit(text: &str, args: &[&str]) -> String {
+    let tree = Tree::plain(&[("COMMIT_EDITMSG", text)]);
+    let out = tree.run(&[&["claude@5", "--commit", "COMMIT_EDITMSG"], args].concat());
+    assert_eq!(out.failed, !out.stdout.is_empty());
+    out.stdout
+}
+
+#[test]
+fn commit_checks_the_subject_and_body_as_prose() {
+    let text = "feat(walk): add the file a request writes\n\nRead it afresh.\n";
+    let expected = "COMMIT_EDITMSG:1: reject: object relative: \"the file a request writes\"\n\
+                    COMMIT_EDITMSG:3: reject: anew afresh alike: \"afresh\"\n";
+    assert_eq!(commit(text, &[]), expected);
+    assert_eq!(commit("Correct the offset\n", &[]), "");
+}
+
+#[test]
+fn commit_skips_comments_the_verbose_diff_trailers_and_generated_subjects() {
+    let scissors = format!("# {0} >8 {0}", "-".repeat(24));
+    for text in [
+        "fix: correct the offset\n# read afresh\n".to_string(),
+        format!("fix: correct the offset\n\n{scissors}\n# Do not modify.\n+// read afresh\n"),
+        "fix: correct the offset\n\nReviewed-by: Afresh Afresh <a@example.com>\n".to_string(),
+        "Revert \"read the file afresh\"\n\nThis reverts commit 3116939.\n".to_string(),
+    ] {
+        assert_eq!(commit(&text, &["--scope"]), "", "{text}");
+    }
+}
+
+#[test]
+fn commit_requires_a_type_and_a_listed_scope_only_with_scope() {
+    for subject in ["feat: add a flag", "feat(lex): add a flag", "feat(walk,lex)!: add a flag", "fixup! add a flag"] {
+        for args in [&["--scope"][..], &["--scope", "walk,lex"], &["--scope=walk,lex"]] {
+            assert_eq!(commit(subject, args), "", "{subject} {args:?}");
+        }
+    }
+    assert_eq!(commit("feat(cli): add a flag", &["--scope"]), "");
+    let scope = "COMMIT_EDITMSG:1: reject: commit scope: \"cli\" is not one of walk, lex\n";
+    assert_eq!(commit("feat(cli): add a flag", &["--scope", "walk,lex"]), scope);
+    assert_eq!(commit("feat(walk,cli): add a flag", &["--scope", "walk,lex"]), scope);
+    for subject in ["Add a flag", "feature: add a flag", "Feat: add a flag", "feat(): add a flag", "feat:add a flag"] {
+        assert_eq!(commit(subject, &[]), "");
+        assert!(commit(subject, &["--scope"]).starts_with("COMMIT_EDITMSG:1: reject: commit type: "), "{subject}");
+    }
+    // Comments and empty lines above the subject are not the subject.
+    assert!(commit("# comment\n\nAdd a flag", &["--scope"]).starts_with("COMMIT_EDITMSG:3: "));
+}
+
+#[test]
+fn commit_rejects_options_and_rulesets_that_do_not_apply() {
+    let tree = Tree::plain(&[("COMMIT_EDITMSG", "Add a flag\n")]);
+    let file = "COMMIT_EDITMSG";
+    for (args, expected) in [
+        (&["claude@5", file][..], "is checked with --commit COMMIT_EDITMSG"),
+        (&["claude@5", "--scope", "walk"], "--scope applies only to --commit"),
+        (&["claude@5", "--commit"], "--commit needs a file"),
+        (&["claude@5", "--commit", "--scope"], "--commit needs a file"),
+        (&["claude@5", "--commit", "missing"], "--commit missing: "),
+        (&["claude@5", "--commit", file, "--scope="], "empty list of scopes"),
+        (&["claude@5", "--commit", file, "src/"], "--commit cannot be used with src/"),
+        (&["claude@5", "--commit", file, "--ext", ".rs"], "--commit cannot be used with --ext"),
+        (&["claude@5", "--commit", file, "--unknown"], "unknown option --unknown"),
+        (&["claude@5/strings", "--commit", file], "--commit checks only docs, not strings.txt"),
+        (&["rust", "--commit", file], "rust has no docs.txt"),
+    ] {
+        let error = tree.try_run(args).err().unwrap();
+        assert!(error.contains(expected), "{args:?}: {error}");
+    }
+    assert!(!tree.run(&["claude@5,rust", "--commit", file]).failed);
+}
