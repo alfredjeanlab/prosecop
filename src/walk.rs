@@ -16,6 +16,8 @@ use crate::lex::Lang;
 const THREADS: usize = 4;
 /// The most paths that are checked without the walker where every one is a file.
 const DIRECT_FILES: usize = 8;
+/// The bytes that start a valid `CACHEDIR.TAG` by <https://bford.info/cachedir/>.
+const CACHE_SIGNATURE: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
 
 /// The options and paths of a command line that pick the files that a check walks and add to its rules.
 #[derive(Clone, Default)]
@@ -176,6 +178,9 @@ impl Root {
     ///
     /// `check` also takes a buffer that it may reuse for the text of each file on a thread. With no paths, the walk
     /// starts at the root. A file under two of the paths is checked twice but listed once.
+    ///
+    /// The walk skips a directory with a valid `CACHEDIR.TAG`, such as the `target` of Cargo. A path that names such a
+    /// directory or is inside it is still walked.
     pub fn walk<R: Send>(
         &self,
         options: &Options,
@@ -201,7 +206,9 @@ impl Root {
             for root in &roots[1..] {
                 builder.add(root);
             }
-            builder.hidden(false).threads(THREADS).overrides(overrides).filter_entry(|e| e.file_name() != ".git");
+            builder.hidden(false).threads(THREADS).overrides(overrides).filter_entry(|e| {
+                e.file_name() != ".git" && !(e.file_type().is_some_and(|t| t.is_dir()) && is_cache(e.path()))
+            });
             let all = Mutex::new(Vec::new());
             builder.build_parallel().run(|| {
                 let mut buffer = Vec::new();
@@ -232,6 +239,17 @@ impl Root {
     fn relative(&self, path: &Path) -> String {
         display(path.strip_prefix(&self.path).unwrap_or(path))
     }
+}
+
+/// Whether the directory at `path` has a `CACHEDIR.TAG` with a valid signature.
+fn is_cache(path: &Path) -> bool {
+    let tag = path.join("CACHEDIR.TAG");
+    // Only a regular file is opened, since opening a FIFO could block.
+    if !tag.is_file() {
+        return false;
+    }
+    let mut signature = [0; CACHE_SIGNATURE.len()];
+    File::open(tag).and_then(|mut f| f.read_exact(&mut signature)).is_ok() && signature == CACHE_SIGNATURE
 }
 
 /// Normalizes `path` by removing `.` segments, or returns `.` for an empty path.

@@ -1207,6 +1207,23 @@ fn code_runs_outside_a_git_work_tree_without_its_gitignore() {
 }
 
 #[test]
+fn code_skips_a_cache_directory_unless_a_path_names_it_or_is_inside_it() {
+    let tag = "Signature: 8a477f597d28d172789f06886806bc55\n# This file is a cache directory tag.\n";
+    let tree = Tree::plain(&[
+        ("src/target/kept.rs", ""),
+        ("target/CACHEDIR.TAG", tag),
+        ("target/debug/kept.rs", ""),
+        ("unsigned/CACHEDIR.TAG", "Signature: 0\n"),
+        ("unsigned/kept.rs", ""),
+    ]);
+    let expected = "src/target/kept.rs:1: kept in kept.rs\nunsigned/kept.rs:1: kept in kept.rs\n";
+    assert_eq!(tree.code(&[]).stdout, expected);
+    for path in ["target", "target/debug", "target/debug/kept.rs"] {
+        assert_eq!(tree.code(&[path]).stdout, "target/debug/kept.rs:1: kept in kept.rs\n");
+    }
+}
+
+#[test]
 fn code_reports_a_path_outside_the_root_as_it_was_named() {
     let tree = Tree::plain(&[("a/kept.rs", ""), ("b/x.rs", "")]);
     let b = tree.0.join("b");
