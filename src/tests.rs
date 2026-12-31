@@ -1598,3 +1598,13 @@ fn commit_rejects_options_and_rulesets_that_do_not_apply() {
     }
     assert!(!tree.run(&["claude@5,rust", "--commit", file]).failed);
 }
+
+#[test]
+fn the_built_in_ruleset_forbids_around_as_a_whole_name_except_of_a_variant() {
+    let text = "struct Around;\nfn around() {}\nfn f(around: u8) {\n    let around = 1;\n}\n\
+                enum TextObject { Around, Inside }\nstruct S { around: u8 }\nfn rotate_around_center() {}\n\
+                fn g() {\n    let jump_around = np.around(1);\n}\n";
+    let out = Tree::new(&[("a/around.rs", text)]).run(&["claude@5/identifiers"]);
+    let names = [(1, "Around"), (2, "around"), (3, "around"), (4, "around"), (7, "around")];
+    assert_eq!(out.stdout, names.map(|(line, name)| format!("a/around.rs:{line}: around in {name}\n")).concat());
+}
